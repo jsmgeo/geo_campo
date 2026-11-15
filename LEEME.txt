@@ -1,0 +1,28 @@
+GEO Campo v10.1-C · versión instalable (PWA)
+==========================================
+
+Para qué sirve
+- Se instala como una app (ícono en la pantalla de inicio), abre sin internet y
+  no hay que buscar el archivo cada vez.
+- Chrome protege mejor los datos de una app instalada (menos riesgo de que se borren).
+
+Qué hay que hacer (una sola vez, TI o quien administre)
+1. Publicar ESTA CARPETA COMPLETA (index.html, sw.js, manifest.webmanifest y los
+   dos íconos) en cualquier servidor con https. Opciones: GitHub Pages, Netlify,
+   Cloudflare Pages o un servidor interno con https. Solo se publica la app: los
+   datos de campo nunca salen del teléfono.
+2. En cada teléfono, con internet: abrir la dirección en Chrome → menú ⋮ →
+   "Instalar app" (o "Agregar a la pantalla principal").
+3. Abrir la app una vez con internet. Desde ahí funciona sin señal.
+
+Pasar los datos que ya están en el teléfono
+- La app instalada empieza VACÍA: los datos del navegador están ligados a la
+  forma de abrir la app.
+- En la versión que usan hoy: Exportar → Respaldo total (JSON + fotos).
+- En la app instalada: Exportar → Restaurar desde respaldo… y elegir el JSON y los ZIP.
+- Verificar que estén todos los puntos y fotos antes de dejar de usar el archivo viejo.
+
+Publicar una versión nueva
+- Reemplazar index.html y cambiar en sw.js la línea  const CACHE = 'geo-campo-v10-1c-1'
+  (por ejemplo a -2). Los teléfonos verán el aviso "Hay una versión nueva" la
+  próxima vez que abran la app con internet. Los datos no se tocan.
