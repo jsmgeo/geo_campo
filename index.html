@@ -492,6 +492,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 .map-card.open{display:block}
 .map-legend{position:absolute;top:20px;left:60px;background:rgba(255,255,255,.88);border-radius:6px;padding:5px 8px;font-size:10px;font-family:'IBM Plex Mono',monospace;line-height:1.6;pointer-events:none}
 .map-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.dtm-row{padding:7px 10px;font-size:12px;color:var(--txt2);background:var(--teal-l)!important}
 .dtable input.lnk-org{background:var(--c2l)!important;color:var(--c2)!important;font-weight:600}
 .dtable select.org-sel{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--c2)}
 .collar-btns{display:flex;gap:2px;justify-content:center}
@@ -599,6 +600,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
       <div class="exp-item" onclick="openRestore()">♻ Restaurar desde respaldo…</div>
       <div class="exp-item" onclick="openTrash()">🗑 Papelera…</div>
       <div class="exp-item" onclick="openOrphans()">🧩 Fotos sin asignar…</div>
+      <div class="exp-item" onclick="openDTM()">⛰ DTM / elevaciones…</div>
       <div class="exp-item" onclick="openNewCampaign()">🆕 Nueva campaña…</div>
     </div>
   </div>
@@ -695,6 +697,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
           <div class="gf"><div class="gf-lbl"><span class="req"></span>Northing (m)</div><input type="number" id="h_north" placeholder="1234000.00" oninput="syncHeader()"></div>
           <div class="gf"><div class="gf-lbl"><span class="req"></span>Elevación (m)</div><input type="number" id="h_elev" placeholder="1800.0" oninput="syncHeader()"></div>
           <div class="gf span4 gps-row"><button type="button" class="btn-gps" onclick="openGPS()">📍 Tomar posición GPS</button><span class="gps-info" id="gpsInfo">Promedia varias lecturas del teléfono y guarda la precisión</span></div>
+          <div class="gf span4 dtm-row" id="dtmRow" style="display:none"><span id="dtmInfo"></span><input type="hidden" id="h_zsrc"></div>
           <!-- Row 3 -->
           <div class="gf"><div class="gf-lbl">Método loc.</div>
             <select id="h_locm"><option value="">--</option><option>GPS_HANDHELD</option><option>DGPS</option><option>RTK</option><option>TOTAL_STATION</option><option>COMPILED</option></select></div>
@@ -1056,7 +1059,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v10.1-C';
+const APP_VERSION = 'v10.2-C';
 const QC_EVERY = 8;   // 1 control (blanco, estándar o duplicado) cada 8 muestras originales
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // ══════════════════════════════════════════════════════════════
@@ -1394,10 +1397,11 @@ function calcChSampleCoords(chid, fromM, toM) {
 
   const midDepth = (from + to) / 2;
   const pos = walkSurveyToDepth(stations, collarE, collarN, collarZ, midDepth);
+  const zd = dtmMidZ(pos.e, pos.n);   // si hay DTM: la muestra queda sobre la superficie
   return {
     e: pos.e.toFixed(1),
     n: pos.n.toFixed(1),
-    z: cZ === null ? '' : pos.z.toFixed(1)
+    z: zd !== null ? zd.toFixed(2) : (cZ === null ? '' : pos.z.toFixed(1))
   };
 }
 
@@ -1417,10 +1421,11 @@ function calcChSampleCoordsFromRecord(rec, s) {
   const to   = parseFloat(s.to)   || 0;
   const midDepth = (from + to) / 2;
   const pos = walkSurveyToDepth(stations, collarE, collarN, collarZ, midDepth);
+  const zd = dtmMidZ(pos.e, pos.n);   // si hay DTM: la muestra queda sobre la superficie
   return {
     e: pos.e.toFixed(1),
     n: pos.n.toFixed(1),
-    z: cZ === null ? '' : pos.z.toFixed(1)
+    z: zd !== null ? zd.toFixed(2) : (cZ === null ? '' : pos.z.toFixed(1))
   };
 }
 
@@ -1902,6 +1907,7 @@ function collectRecord() {
     east:        document.getElementById('h_east').value,
     north:       document.getElementById('h_north').value,
     elev:        document.getElementById('h_elev').value,
+    elev_src:    document.getElementById('h_zsrc').value,
     loc_method:  document.getElementById('h_locm').value,
     loc_acc:     document.getElementById('h_acc').value,
     weathering:  document.getElementById('h_wx').value,
@@ -1987,6 +1993,8 @@ function fillForm(r) {
   document.getElementById('h_east').value  = r.east||'';
   document.getElementById('h_north').value = r.north||'';
   document.getElementById('h_elev').value  = r.elev||'';
+  document.getElementById('h_zsrc').value  = r.elev_src||'';
+  if(typeof dtmShowInfo === 'function') dtmShowInfo();
   document.getElementById('h_locm').value  = r.loc_method||'';
   document.getElementById('h_acc').value   = r.loc_acc||'';
   document.getElementById('h_wx').value    = r.weathering||'';
@@ -2311,6 +2319,7 @@ function csvDLSchema(name, rows, schema) {
 // Before any tab export, save current form state
 async function autoSave() {
   if(document.getElementById('h_pid').value && isDirty()) await saveRecord({silent:true});
+  await dtmPrefetchAll();
 }
 
 // ─── TAB 1: HEADER COMPLETO ───────────────────────────────────
@@ -2337,7 +2346,7 @@ const SCHEMA_HEADER = {
   Str_3:'', Str_3_DipDir:'', Str_3_Dip:'', Str_3_Thick_m:'',
   Str_3_MeasAz:'', Str_3_MeasPlunge:'',
   Str_3_VeinTexture:'', Str_3_Kinematics:'', Str_3_Gangue:'', Str_3_Ore:'',
-  Comments:'', Loc_accuracy_m:''
+  Comments:'', Elevation_source:'', Loc_accuracy_m:''
 };
 
 function buildHeaderRow(r) {
@@ -2372,7 +2381,7 @@ function buildHeaderRow(r) {
     Str_3_Thick_m: st[2]?.thick||'',  Str_3_MeasAz: st[2]?.mlaz||'',  Str_3_MeasPlunge: st[2]?.mlpl||'',
     Str_3_VeinTexture: st[2]?.vtx||'', Str_3_Kinematics: st[2]?.kin||'',
     Str_3_Gangue: st[2]?.gangue||'',  Str_3_Ore: st[2]?.ore||'',
-    Comments: r.comments, Loc_accuracy_m: r.loc_acc || ''
+    Comments: r.comments, Elevation_source: r.elev_src || '', Loc_accuracy_m: r.loc_acc || ''
   };
 }
 
@@ -3739,6 +3748,402 @@ function showValidation() {
 
 
 // ══════════════════════════════════════════════════════════════
+//  v10.2 · ELEVACIÓN DESDE DTM / DEM (GeoTIFF en UTM 18N)
+//  El DTM no se dibuja: se guarda en el teléfono y se leen solo los bloques
+//  alrededor de cada coordenada (sirve aunque el archivo pese cientos de MB).
+// ══════════════════════════════════════════════════════════════
+let DTMS = [];                       // encabezados de los DTM cargados
+let DTMCFG = {use: true, mid: true}; // usar DTM para elevación del punto/collares · MID_Z sobre el DTM
+const _dtmBlobs = new Map(), _dtmBlocks = new Map(), _dtmZ = new Map(), _dtmPending = new Set();
+const DTM_BLOCK_CACHE = 96;
+
+async function dtmInit() {
+  try {
+    DTMS = (await metaGet('dtms')) || [];
+    DTMCFG = Object.assign({use: true, mid: true}, (await metaGet('dtmcfg')) || {});
+  } catch(e) { console.warn('DTM', e); }
+  dtmShowInfo();
+}
+
+// ── lector TIFF / GeoTIFF mínimo (TIFF y BigTIFF; sin compresión, LZW o Deflate) ──
+async function tiffOpen(blob) {
+  const rd = async (off, len) => new DataView(await blob.slice(off, off + len).arrayBuffer());
+  const h = await rd(0, 16);
+  const bo = h.getUint16(0, false);
+  if(bo !== 0x4949 && bo !== 0x4D4D) throw new Error('no es un archivo TIFF');
+  const le = bo === 0x4949, ver = h.getUint16(2, le), big = ver === 43;
+  if(ver !== 42 && !big) throw new Error('versión de TIFF no reconocida');
+  const u64 = (dv, o) => Number(dv.getBigUint64(o, le));
+  const ifd = big ? u64(h, 8) : h.getUint32(4, le);
+  const cv = await rd(ifd, big ? 8 : 2), n = big ? u64(cv, 0) : cv.getUint16(0, le);
+  const es = big ? 20 : 12, ents = await rd(ifd + (big ? 8 : 2), n * es);
+  const TS = {1:1, 2:1, 3:2, 4:4, 5:8, 6:1, 7:1, 8:2, 9:4, 10:8, 11:4, 12:8, 16:8, 17:8, 18:8};
+  const tags = {};
+  for(let i = 0; i < n; i++) {
+    const b = i * es, tag = ents.getUint16(b, le), type = ents.getUint16(b + 2, le);
+    const count = big ? u64(ents, b + 4) : ents.getUint32(b + 4, le), sz = (TS[type] || 1) * count;
+    let dv = ents, base = b + (big ? 12 : 8);
+    if(sz > (big ? 8 : 4)) { dv = await rd(big ? u64(ents, b + 12) : ents.getUint32(b + 8, le), sz); base = 0; }
+    const out = [];
+    for(let k = 0; k < count; k++) {
+      const o = base + k * (TS[type] || 1);
+      switch(type) {
+        case 1: case 7: out.push(dv.getUint8(o)); break;
+        case 2: out.push(dv.getUint8(o)); break;
+        case 3: out.push(dv.getUint16(o, le)); break;
+        case 4: out.push(dv.getUint32(o, le)); break;
+        case 6: out.push(dv.getInt8(o)); break;
+        case 8: out.push(dv.getInt16(o, le)); break;
+        case 9: out.push(dv.getInt32(o, le)); break;
+        case 11: out.push(dv.getFloat32(o, le)); break;
+        case 12: out.push(dv.getFloat64(o, le)); break;
+        case 16: case 18: out.push(u64(dv, o)); break;
+        case 5: out.push(dv.getUint32(o, le) / (dv.getUint32(o + 4, le) || 1)); break;
+        case 10: out.push(dv.getInt32(o, le) / (dv.getInt32(o + 4, le) || 1)); break;
+        default: out.push(0);
+      }
+    }
+    tags[tag] = type === 2 ? String.fromCharCode(...out.filter(c => c)) : out;
+  }
+  return {le, big, tags};
+}
+
+// Lee la georreferencia y valida que sea UTM 18N
+function dtmHeaderFrom(t, name, size) {
+  const T = t.tags, one = (k, d) => (T[k] ? T[k][0] : d);
+  const w = one(256), h = one(257), bps = one(258, 8), comp = one(259, 1), spp = one(277, 1);
+  const fmt = one(339, 1), pred = one(317, 1), planar = one(284, 1);
+  if(!w || !h) throw new Error('el TIFF no indica su tamaño');
+  if(spp !== 1) throw new Error('el TIFF tiene varias bandas: exporta solo la banda de elevación');
+  if(![1, 5, 8, 32946].includes(comp)) throw new Error('compresión no soportada (usa None, LZW o Deflate al exportar)');
+  if(![8, 16, 32, 64].includes(bps)) throw new Error('tipo de píxel no soportado');
+  const tiled = !!T[322];
+  const offsets = tiled ? T[324] : T[273], counts = tiled ? T[325] : T[279];
+  if(!offsets || !counts) throw new Error('el TIFF no tiene bloques de datos legibles');
+  // georreferencia: ModelPixelScale + ModelTiepoint, o ModelTransformation
+  let x0, y0, sx, sy;
+  if(T[33550] && T[33922]) {
+    const [i, j, , X, Y] = T[33922]; sx = T[33550][0]; sy = T[33550][1];
+    x0 = X - i * sx; y0 = Y + j * sy;
+  } else if(T[34264]) {
+    const m = T[34264]; if(Math.abs(m[1]) > 1e-9 || Math.abs(m[4]) > 1e-9) throw new Error('el DTM está rotado: expórtalo sin rotación');
+    sx = m[0]; sy = -m[5]; x0 = m[3]; y0 = m[7];
+  } else throw new Error('el TIFF no está georreferenciado (no es GeoTIFF)');
+  // GeoKeys: sistema de coordenadas y tipo de píxel
+  let epsg = null, pixIsPoint = false, citation = typeof T[34737] === 'string' ? T[34737] : '';
+  const gk = T[34735];
+  if(gk) for(let k = 4; k + 3 < gk.length; k += 4) {
+    if(gk[k] === 3072 && gk[k + 1] === 0) epsg = gk[k + 3];
+    if(gk[k] === 1025 && gk[k + 1] === 0) pixIsPoint = gk[k + 3] === 2;
+  }
+  const looksUtm18 = /UTM[ _]?zone[ _]?18N/i.test(citation) || /UTM_Zone_18N/i.test(citation);
+  if(epsg !== 32618 && !(looksUtm18 && /WGS|MAGNA/i.test(citation))) {
+    if(Math.abs(x0) <= 180 && Math.abs(y0) <= 90) throw new Error('el DTM está en grados (lat/lon): expórtalo en WGS 1984 UTM Zone 18N');
+    throw new Error(`el DTM no está en WGS 1984 UTM 18N${epsg ? ' (EPSG ' + epsg + ')' : ''}: reprojéctalo en ArcGIS antes de cargarlo`);
+  }
+  if(pixIsPoint) { x0 -= sx / 2; y0 += sy / 2; }
+  const nd = T[42113] ? parseFloat(T[42113]) : null;
+  return {
+    id: 'dtm' + Date.now().toString(36), name: name || 'DTM', size, w, h, bps, fmt, comp, pred, planar,
+    tiled, tw: tiled ? one(322) : w, th: tiled ? one(323) : one(278, h), le: t.le,
+    offsets, counts, x0, y0, sx, sy, nodata: isNaN(nd) ? null : nd, epsg,
+    xmin: x0, xmax: x0 + w * sx, ymax: y0, ymin: y0 - h * sy, loaded: new Date().toISOString()
+  };
+}
+
+// LZW de TIFF (códigos MSB primero, cambio anticipado de ancho)
+function lzwDecode(src, outLen) {
+  const out = new Uint8Array(outLen), pre = new Int32Array(4096), suf = new Uint8Array(4096), len = new Int32Array(4096);
+  for(let i = 0; i < 256; i++) { pre[i] = -1; suf[i] = i; len[i] = 1; }
+  let op = 0, next = 258, width = 9, bit = 0, old = -1;
+  const nbits = src.length * 8;
+  const put = code => {
+    const l = len[code]; if(op + l > outLen) { op = outLen; return -1; }
+    let c = code, p = op + l - 1;
+    while(c >= 0 && p >= op) { out[p--] = suf[c]; c = pre[c]; }
+    op += l; return out[op - l];
+  };
+  while(bit + width <= nbits && op < outLen) {
+    const by = bit >>> 3, sh = bit & 7;
+    const v = (src[by] << 16) | ((src[by + 1] || 0) << 8) | (src[by + 2] || 0);
+    const code = (v >>> (24 - sh - width)) & ((1 << width) - 1);
+    bit += width;
+    if(code === 257) break;
+    if(code === 256) { next = 258; width = 9; old = -1; continue; }
+    if(old === -1) { put(code); old = code; continue; }
+    let first;
+    if(code < next) { first = put(code); if(first < 0) break; }
+    else { first = put(old); if(first < 0) break; if(op < outLen) out[op++] = first; }
+    if(next < 4096) { pre[next] = old; suf[next] = first; len[next] = len[old] + 1; next++; }
+    if(next >= (1 << width) - 1 && width < 12) width++;
+    old = code;
+  }
+  return out;
+}
+async function inflateZlib(u8) {
+  if(typeof DecompressionStream === 'undefined') throw new Error('este navegador no descomprime Deflate: exporta el DTM con LZW o sin compresión');
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+}
+
+async function dtmBlob(d) {
+  if(_dtmBlobs.has(d.id)) return _dtmBlobs.get(d.id);
+  const b = await metaGet('dtmblob:' + d.id);
+  if(!b) throw new Error('falta el archivo del DTM ' + d.name);
+  _dtmBlobs.set(d.id, b); return b;
+}
+// Decodifica un bloque (tesela o franja) a Float32Array, con caché
+async function dtmBlock(d, bi) {
+  const key = d.id + ':' + bi;
+  if(_dtmBlocks.has(key)) { const v = _dtmBlocks.get(key); _dtmBlocks.delete(key); _dtmBlocks.set(key, v); return v; }
+  const blob = await dtmBlob(d);
+  const off = d.offsets[bi], cnt = d.counts[bi];
+  const bw = d.tw, bh = d.tiled ? d.th : Math.min(d.th, d.h - bi * d.th), B = d.bps / 8, nbytes = bw * bh * B;
+  const raw = new Uint8Array(await blob.slice(off, off + cnt).arrayBuffer());
+  let u8 = d.comp === 1 ? raw : d.comp === 5 ? lzwDecode(raw, nbytes) : await inflateZlib(raw);
+  let le = d.le;
+  if(d.pred === 2 && d.fmt !== 3) {          // diferencia horizontal (enteros)
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    for(let r = 0; r < bh; r++) for(let c = 1; c < bw; c++) {
+      const o = (r * bw + c) * B, p = o - B;
+      if(B === 1) u8[o] = (u8[o] + u8[p]) & 255;
+      else if(B === 2) dv.setUint16(o, (dv.getUint16(o, le) + dv.getUint16(p, le)) & 0xFFFF, le);
+      else dv.setUint32(o, (dv.getUint32(o, le) + dv.getUint32(p, le)) >>> 0, le);
+    }
+  } else if(d.pred === 3) {                  // predictor de punto flotante
+    const rowB = bw * B, out = new Uint8Array(u8.length);
+    for(let r = 0; r < bh; r++) {
+      const s = r * rowB;
+      for(let i = 1; i < rowB; i++) u8[s + i] = (u8[s + i] + u8[s + i - 1]) & 255;
+      for(let c = 0; c < bw; c++) for(let k = 0; k < B; k++) out[s + c * B + k] = u8[s + (B - k - 1) * bw + c];
+    }
+    u8 = out; le = true;
+  }
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = bw * bh, vals = new Float32Array(n);
+  for(let i = 0; i < n; i++) {
+    const o = i * B; if(o + B > u8.length) { vals[i] = NaN; continue; }
+    vals[i] = d.fmt === 3 ? (B === 4 ? dv.getFloat32(o, le) : dv.getFloat64(o, le))
+      : d.fmt === 2 ? (B === 1 ? dv.getInt8(o) : B === 2 ? dv.getInt16(o, le) : dv.getInt32(o, le))
+      : (B === 1 ? dv.getUint8(o) : B === 2 ? dv.getUint16(o, le) : dv.getUint32(o, le));
+  }
+  _dtmBlocks.set(key, vals);
+  while(_dtmBlocks.size > DTM_BLOCK_CACHE) _dtmBlocks.delete(_dtmBlocks.keys().next().value);
+  return vals;
+}
+async function dtmCell(d, r, c) {
+  if(r < 0 || c < 0 || r >= d.h || c >= d.w) return null;
+  let bi, i;
+  if(d.tiled) { const tpr = Math.ceil(d.w / d.tw); bi = Math.floor(r / d.th) * tpr + Math.floor(c / d.tw); i = (r % d.th) * d.tw + (c % d.tw); }
+  else { bi = Math.floor(r / d.th); i = (r % d.th) * d.w + c; }
+  const v = (await dtmBlock(d, bi))[i];
+  if(!isFinite(v) || (d.nodata !== null && Math.abs(v - d.nodata) < 1e-6) || v < -1e30 || v > 1e30) return null;
+  return v;
+}
+// Cota interpolada (bilineal entre las 4 celdas vecinas) en un DTM
+async function dtmSampleOne(d, E, N) {
+  if(E < d.xmin || E > d.xmax || N < d.ymin || N > d.ymax) return null;
+  let c = (E - d.x0) / d.sx - 0.5, r = (d.y0 - N) / d.sy - 0.5;
+  c = Math.min(Math.max(c, 0), d.w - 1); r = Math.min(Math.max(r, 0), d.h - 1);
+  const c0 = Math.floor(c), r0 = Math.floor(r), fx = c - c0, fy = r - r0;
+  const q = [[r0, c0, (1 - fx) * (1 - fy)], [r0, c0 + 1, fx * (1 - fy)], [r0 + 1, c0, (1 - fx) * fy], [r0 + 1, c0 + 1, fx * fy]];
+  let sw = 0, s = 0;
+  for(const [rr, cc, wgt] of q) { if(wgt <= 0) continue; const v = await dtmCell(d, rr, cc); if(v !== null) { s += v * wgt; sw += wgt; } }
+  if(sw < 0.5) return null;   // más de la mitad del peso en celdas sin dato
+  return s / sw;
+}
+// El DTM más detallado que cubra la coordenada
+async function dtmSample(E, N) {
+  E = +E; N = +N; if(!isFinite(E) || !isFinite(N) || !DTMS.length) return null;
+  const cand = DTMS.filter(d => E >= d.xmin && E <= d.xmax && N >= d.ymin && N <= d.ymax).sort((a, b) => a.sx - b.sx);
+  for(const d of cand) { try { const z = await dtmSampleOne(d, E, N); if(z !== null) return {z, d}; } catch(e) { console.warn('DTM', d.name, e); } }
+  return null;
+}
+
+// ── MID_Z de muestras de canal sobre el DTM (los cálculos de coordenadas son síncronos:
+//    se usa una caché y, si falta el valor, se pide y se refresca la tabla al llegar) ──
+const _dtmKey = (e, n) => `${(+e).toFixed(2)},${(+n).toFixed(2)}`;
+let _dtmFlushT = null;
+function dtmMidZ(e, n) {
+  if(!DTMS.length || !DTMCFG.mid) return null;
+  const k = _dtmKey(e, n);
+  if(_dtmZ.has(k)) return _dtmZ.get(k);
+  if(!_dtmPending.has(k)) { _dtmPending.add(k); clearTimeout(_dtmFlushT); _dtmFlushT = setTimeout(dtmFlush, 30); }
+  return null;
+}
+async function dtmFlush() {
+  const keys = [..._dtmPending]; _dtmPending.clear();
+  for(const k of keys) { const [e, n] = k.split(',').map(Number); const r = await dtmSample(e, n); _dtmZ.set(k, r ? r.z : null); }
+  if(keys.length) { try { chainFromFields(); } catch(e) {} if(typeof MAP !== 'undefined' && MAP.visible) mapDraw(); }
+}
+// Antes de exportar: deja calculadas las cotas de todas las muestras de canal
+async function dtmPrefetchAll() {
+  if(!DTMS.length || !DTMCFG.mid) return;
+  for(const r of records) for(const s of (r.chSamples || [])) {
+    if(mxKind(s.ctrl) === 'qc' || (!s.to && !s.from)) continue;
+    const collar = (r.collarRows || []).find(c => c.chid === s.chid) || {};
+    const pick = (a, b) => { const x = parseFloat(a); return isNaN(x) ? parseFloat(b) : x; };
+    const cE = pick(collar.east, r.east), cN = pick(collar.north, r.north);
+    if(isNaN(cE) || isNaN(cN)) continue;
+    const st = (r.survey || []).filter(x => x.chid === s.chid);
+    const p = st.length ? walkSurveyToDepth(st, cE, cN, 0, ((parseFloat(s.from) || 0) + (parseFloat(s.to) || 0)) / 2) : {e: cE, n: cN};
+    const k = _dtmKey(p.e, p.n);
+    if(!_dtmZ.has(k)) { const res = await dtmSample(p.e, p.n); _dtmZ.set(k, res ? res.z : null); }
+  }
+}
+
+// ── elevación del punto y de los collares ──
+function dtmShowInfo(msg) {
+  const row = document.getElementById('dtmRow'), info = document.getElementById('dtmInfo');
+  if(!row || !info) return;
+  row.style.display = DTMS.length ? '' : 'none';
+  if(!DTMS.length) return;
+  const src = document.getElementById('h_zsrc')?.value || '';
+  info.innerHTML = msg || (DTMCFG.use
+    ? `⛰ Elevación tomada del DTM (${DTMS.map(d => esc(d.name)).join(', ')})${src ? ' · fuente actual: <b>' + esc(src) + '</b>' : ''}`
+    : `⛰ DTM cargado pero desactivado (Exportar → DTM / elevaciones)${src ? ' · fuente actual: <b>' + esc(src) + '</b>' : ''}`);
+}
+let _dtmHT = null, _dtmCT = null;
+document.addEventListener('input', e => {
+  const t = e.target; if(!t) return;
+  if(t.id === 'h_east' || t.id === 'h_north') { clearTimeout(_dtmHT); _dtmHT = setTimeout(dtmOnHeaderCoords, 600); }
+  else if(t.id === 'h_elev') { const z = document.getElementById('h_zsrc'); if(z) z.value = 'Manual'; dtmShowInfo(); }
+  else if(t.closest && t.closest('#bCollar') && t.type === 'number') {
+    const x = [...t.closest('tr').querySelectorAll('input')];
+    if(x.indexOf(t) === 1 || x.indexOf(t) === 2) { clearTimeout(_dtmCT); _dtmCT = setTimeout(dtmUpdateCollars, 600); }
+  }
+});
+async function dtmOnHeaderCoords() {
+  if(!DTMS.length || !DTMCFG.use) { dtmShowInfo(); return; }
+  const E = parseFloat(document.getElementById('h_east').value), N = parseFloat(document.getElementById('h_north').value);
+  if(isNaN(E) || isNaN(N)) { dtmShowInfo(); return; }
+  const r = await dtmSample(E, N);
+  if(!r) {
+    // si la elevación que había venía del DTM, era de otra coordenada: se borra para no dejar una cota equivocada
+    const zs = document.getElementById('h_zsrc');
+    if(zs && zs.value.startsWith('DTM')) { document.getElementById('h_elev').value = ''; zs.value = ''; syncHeader(); scheduleDraft(); }
+    dtmShowInfo('⛰ <b>Fuera del DTM</b> (o celda sin dato): escribe la elevación o tómala del GPS.'); return;
+  }
+  const z = r.z.toFixed(2), he = document.getElementById('h_elev');
+  const oldZ = he.value;
+  he.value = z; document.getElementById('h_zsrc').value = 'DTM: ' + r.d.name;
+  // collares que tenían la elevación vieja del header
+  document.querySelectorAll('#bCollar tr').forEach(tr => { const x = tr.querySelectorAll('input'); if(x.length >= 4 && (x[3].value === oldZ || x[3].value === '')) x[3].value = z; });
+  syncHeader(); await dtmUpdateCollars(); scheduleDraft();
+  dtmShowInfo(`⛰ Elevación ${z} m del DTM <b>${esc(r.d.name)}</b> (celda ${r.d.sx} m)`);
+}
+async function dtmUpdateCollars() {
+  if(!DTMS.length || !DTMCFG.use) return;
+  for(const tr of document.querySelectorAll('#bCollar tr')) {
+    const x = tr.querySelectorAll('input'), sel = tr.querySelector('select.org-sel');
+    if(x.length < 4 || (sel && sel.value)) continue;   // los canales vinculados copian al collar de origen
+    const E = parseFloat(x[1].value), N = parseFloat(x[2].value);
+    if(isNaN(E) || isNaN(N)) continue;
+    const r = await dtmSample(E, N);
+    if(r) x[3].value = r.z.toFixed(2);
+  }
+  if(typeof syncCollarOrigins === 'function') syncCollarOrigins(true); else collarRows = collectCollarFromDOM();
+  chainFromFields(); scheduleDraft();
+}
+
+// ── ventana de gestión ──
+function dtmFmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : (b / 1024).toFixed(0) + ' KB'; }
+function openDTM() {
+  closeExp();
+  const rows = DTMS.map((d, i) => `<tr><td><b>${esc(d.name)}</b><br><span class="muted">${d.w} × ${d.h} celdas · ${dtmFmtSize(d.size)}</span></td>
+    <td>${d.sx} m</td><td class="muted">E ${d.xmin.toFixed(0)}–${d.xmax.toFixed(0)}<br>N ${d.ymin.toFixed(0)}–${d.ymax.toFixed(0)}</td>
+    <td><button class="sec" onclick="dtmDelete(${i})">Quitar</button></td></tr>`).join('');
+  openModal(`<h3>⛰ DTM / DEM para la elevación</h3>
+    <p class="muted">La app toma la cota del DTM en las coordenadas del punto, de cada collar y, si lo activas, de cada muestra de canal. Así los datos quedan sobre la misma superficie que usan en Leapfrog. El DTM no se dibuja y funciona sin internet. Si hay varios, se usa el más detallado que cubra el punto.</p>
+    ${rows ? `<table><thead><tr><th>Modelo</th><th>Celda</th><th>Cubre</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p>No hay ningún DTM cargado.</p>'}
+    <p><label><input type="checkbox" id="dtmUse" ${DTMCFG.use ? 'checked' : ''} onchange="dtmSaveCfg()"> Tomar la elevación del punto y de los collares desde el DTM</label><br>
+       <label><input type="checkbox" id="dtmMid" ${DTMCFG.mid ? 'checked' : ''} onchange="dtmSaveCfg()"> Poner las muestras de canal (MID_Z) sobre el DTM</label></p>
+    <div class="gc-step"><b>Cargar un DTM</b>
+      <p class="muted">GeoTIFF (.tif) exportado desde ArcGIS en <b>WGS 1984 UTM Zone 18N</b>, de una sola banda, sin compresión o con LZW. No hace falta el .ovr ni el .aux.xml.</p>
+      <p><input type="file" id="dtmFile"></p>
+      <p><input type="text" id="dtmName" placeholder="Nombre (ej. LiDAR Cedro 0,5 m)"></p>
+      <div class="gc-row"><button onclick="dtmLoad()">Cargar DTM</button></div><p id="dtmMsg" class="muted"></p></div>
+    <div class="gc-step"><b>Probar una coordenada</b>
+      <p><input type="text" id="dtmTE" placeholder="Este" inputmode="decimal" style="max-width:140px"> <input type="text" id="dtmTN" placeholder="Norte" inputmode="decimal" style="max-width:140px"> <button class="sec" onclick="dtmTest()">Consultar</button></p>
+      <p id="dtmTMsg"></p></div>
+    ${DTMS.length ? `<div class="gc-step"><b>Puntos ya registrados</b><p class="muted">Recalcula con el DTM la elevación de todos los puntos guardados y de sus collares. La elevación anterior queda guardada en cada punto como referencia.</p>
+      <div class="gc-row"><button class="sec" onclick="dtmRecalcAll()">Recalcular elevaciones</button></div><p id="dtmRMsg" class="muted"></p></div>` : ''}
+    <div class="gc-row"><button class="sec" onclick="closeModal()">Cerrar</button></div>`);
+}
+async function dtmSaveCfg() {
+  DTMCFG = {use: !!document.getElementById('dtmUse')?.checked, mid: !!document.getElementById('dtmMid')?.checked};
+  _dtmZ.clear(); await metaPut('dtmcfg', DTMCFG); dtmShowInfo(); chainFromFields();
+}
+async function dtmLoad() {
+  const f = document.getElementById('dtmFile').files[0], msg = t => { const el = document.getElementById('dtmMsg'); if(el) el.innerHTML = t; };
+  if(!f) { msg('Elige el archivo .tif del DTM.'); return; }
+  if(/\.(ovr|xml|tfw|aux)$/i.test(f.name)) { msg('Ese es un archivo auxiliar: elige el que termina en <b>.tif</b>.'); return; }
+  msg('Leyendo el DTM…');
+  try {
+    const t = await tiffOpen(f);
+    const name = (document.getElementById('dtmName').value || '').trim() || f.name.replace(/\.tiff?$/i, '');
+    const d = dtmHeaderFrom(t, name, f.size);
+    // prueba de lectura en el centro antes de guardarlo
+    _dtmBlobs.set(d.id, f);
+    const zc = await dtmSampleOne(d, (d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2);
+    msg('Guardando en el teléfono…');
+    await metaPut('dtmblob:' + d.id, f);
+    DTMS.push(d); await metaPut('dtms', DTMS);
+    _dtmZ.clear(); bumpRev();
+    toast(`⛰ DTM cargado: ${name}`);
+    openDTM();
+    const tm = document.getElementById('dtmTMsg');
+    if(tm) tm.innerHTML = `Lectura de prueba en el centro: <b>${zc === null ? 'sin dato' : zc.toFixed(2) + ' m'}</b>`;
+    dtmShowInfo(); dtmOnHeaderCoords();
+  } catch(e) { _dtmBlobs.clear(); msg('<span class="bad">No se pudo cargar: ' + esc(e.message) + '</span>'); }
+}
+async function dtmDelete(i) {
+  const d = DTMS[i]; if(!d || !confirm(`¿Quitar el DTM ${d.name} del teléfono? Las elevaciones ya guardadas no cambian.`)) return;
+  DTMS.splice(i, 1); await metaPut('dtms', DTMS); await metaDel('dtmblob:' + d.id).catch(() => {});
+  _dtmBlobs.delete(d.id); [..._dtmBlocks.keys()].filter(k => k.startsWith(d.id + ':')).forEach(k => _dtmBlocks.delete(k)); _dtmZ.clear();
+  openDTM(); dtmShowInfo(); chainFromFields();
+}
+async function dtmTest() {
+  const g = id => parseFloat(String(document.getElementById(id).value).replace(',', '.'));
+  const E = g('dtmTE'), N = g('dtmTN'), out = document.getElementById('dtmTMsg');
+  if(isNaN(E) || isNaN(N)) { out.textContent = 'Escribe Este y Norte.'; return; }
+  const r = await dtmSample(E, N);
+  out.innerHTML = r ? `Cota: <b>${r.z.toFixed(2)} m</b> · ${esc(r.d.name)} (celda ${r.d.sx} m, interpolación bilineal)` : '<span class="bad">Fuera de los DTM cargados o celda sin dato.</span>';
+}
+async function dtmRecalcAll() {
+  const out = document.getElementById('dtmRMsg'), msg = t => { if(out) out.textContent = t; };
+  if(!confirm('¿Recalcular con el DTM la elevación de todos los puntos guardados y sus collares?')) return;
+  if(isDirty() && document.getElementById('h_pid').value.trim()) await saveRecord({silent: true});
+  let nPts = 0, nCol = 0, outside = 0, maxD = 0, sumD = 0;
+  for(let i = 0; i < records.length; i++) {
+    const r = records[i]; let changed = false;
+    msg(`Punto ${i + 1} de ${records.length}…`);
+    const res = await dtmSample(r.east, r.north);
+    if(res) {
+      const z = res.z.toFixed(2);
+      if(r.elev !== z) {
+        const d = Math.abs((parseFloat(r.elev) || res.z) - res.z); maxD = Math.max(maxD, d); sumD += d;
+        if(r.elev_prev === undefined) r.elev_prev = r.elev || '';
+        (r.collarRows || []).forEach(c => { if(!c.origin && (c.elev === r.elev || !c.elev) && (!c.east || c.east === r.east) && (!c.north || c.north === r.north)) c.elev = z; });
+        r.elev = z; changed = true; nPts++;
+      }
+      r.elev_src = 'DTM: ' + res.d.name;
+    } else if(r.east && r.north) outside++;
+    for(const c of (r.collarRows || [])) {
+      if(c.origin || !c.east || !c.north) continue;
+      const rc = await dtmSample(c.east, c.north);
+      if(rc && c.elev !== rc.z.toFixed(2)) { c.elev = rc.z.toFixed(2); changed = true; nCol++; }
+    }
+    (r.collarRows || []).forEach(c => { if(c.origin) { const o = (r.collarRows || []).find(x => x.chid === c.origin); if(o) c.elev = o.elev; } });
+    if(changed || res) await dbPut(r);
+  }
+  bumpRev(); records = await dbGetAll();
+  const cur = document.getElementById('h_pid').value.trim(), idx = records.findIndex(x => x.id === cur);
+  if(idx >= 0) loadRecord(idx);
+  renderSidebar(); _dtmZ.clear();
+  msg(`Listo: ${nPts} punto(s) y ${nCol} collar(es) actualizados${nPts ? ` · diferencia media ${(sumD / nPts).toFixed(2)} m, máxima ${maxD.toFixed(2)} m` : ''}${outside ? ` · ${outside} punto(s) fuera del DTM sin cambios` : ''}.`);
+}
+
+
+// ══════════════════════════════════════════════════════════════
 //  v10-B · GPS DEL TELÉFONO
 // ══════════════════════════════════════════════════════════════
 const UTM_ZONE = 18;
@@ -3885,7 +4290,7 @@ function gpsWrite(e, n, acc, alt, nfix) {
   const he = document.getElementById('h_east'), hn = document.getElementById('h_north'), hz = document.getElementById('h_elev');
   const oldE = he.value, oldN = hn.value, oldZ = hz.value;
   he.value = e.toFixed(1); hn.value = n.toFixed(1);
-  if(alt != null) hz.value = alt.toFixed(1);
+  if(alt != null) { hz.value = alt.toFixed(1); const zs = document.getElementById('h_zsrc'); if(zs) zs.value = 'GPS'; }
   document.getElementById('h_acc').value = acc != null ? acc.toFixed(1) : '';
   const lm = document.getElementById('h_locm'); if(acc != null && (!lm.value || lm.value === 'GPS_HANDHELD')) lm.value = 'GPS_HANDHELD';
   // los collares que tenían las coordenadas del header también se actualizan
@@ -3894,6 +4299,7 @@ function gpsWrite(e, n, acc, alt, nfix) {
     if(x.length >= 4 && x[1].value === oldE && x[2].value === oldN) { x[1].value = he.value; x[2].value = hn.value; if(x[3].value === oldZ) x[3].value = hz.value; }
   });
   syncCollarOrigins(true); syncHeader(); chainFromFields(); scheduleDraft();
+  dtmOnHeaderCoords();   // si hay DTM, la elevación sale del DTM
 }
 function gpsApply(mode) {
   const c = gpsCalc(); if(!c) return;
@@ -5137,6 +5543,7 @@ async function init() {
     await loadPhotoIndex();
     if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     await loadMeta();
+    await dtmInit();
     records = await dbGetAll();
     recomputeCounters();
     renderSidebar();
