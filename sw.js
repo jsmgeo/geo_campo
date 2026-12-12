@@ -1,6 +1,6 @@
 // GEO Campo · service worker: guarda la app en el teléfono para abrirla sin internet.
 // Al publicar una versión nueva, cambia el número de CACHE para que los teléfonos la descarguen.
-const CACHE = 'geo-campo-v10-2c-1';
+const CACHE = 'geo-campo-v10-4c-1';
 const APP = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -491,6 +491,27 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 .map-card{position:absolute;left:8px;right:8px;bottom:40px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 12px;box-shadow:var(--shadow2);display:none;font-size:13px;max-width:520px}
 .map-card.open{display:block}
 .map-legend{position:absolute;top:20px;left:60px;background:rgba(255,255,255,.88);border-radius:6px;padding:5px 8px;font-size:10px;font-family:'IBM Plex Mono',monospace;line-height:1.6;pointer-events:none}
+.nav-panel{position:absolute;top:44px;right:8px;width:min(236px,62vw);background:rgba(255,255,255,.96);border:1px solid var(--border);
+  border-radius:10px;box-shadow:var(--shadow2);padding:8px 10px;display:none;font-size:12px;z-index:5}
+.nav-panel.open{display:block}
+.nav-rose{display:block;width:132px;height:132px;margin:0 auto}
+.nav-info{text-align:center;line-height:1.35}
+.nav-h{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:700;color:var(--navy)}
+.nav-h span{font-size:14px;color:var(--txt2)}
+.nav-t{margin-top:6px;border-top:1px solid var(--border);padding-top:5px;color:#2563EB}
+.nav-d{font-family:'IBM Plex Mono',monospace;font-size:16px;font-weight:700;color:var(--navy)}
+.nav-warn{color:#B45309;font-weight:600}
+.nav-ok{color:#15803D;font-weight:700;font-size:14px;margin-top:4px}
+.nav-panel .gc-row{justify-content:center}
+.nav-panel .gc-row button{font:inherit;font-weight:600;font-size:12px;padding:6px 9px;border-radius:6px;border:1px solid var(--navy);background:var(--navy);color:#fff}
+.nav-panel .gc-row button.sec{background:transparent;color:var(--navy)}
+.nav-btns{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:6px}
+.nav-btns button{height:30px;padding:0 8px;border:1px solid var(--border);background:var(--white);border-radius:6px;font-size:11px;cursor:pointer}
+.nav-panel.mini{width:auto;padding:5px 8px}
+.nav-panel.mini .nav-rose{width:74px;height:74px}
+.nav-panel.mini .muted,.nav-panel.mini .nav-btns,.nav-panel.mini .nav-warn{display:none}
+.nav-panel.mini .nav-h{font-size:15px}.nav-panel.mini .nav-d{font-size:13px}
+@media (max-width:520px){.nav-panel{width:180px}.nav-rose{width:108px;height:108px}}
 .map-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .dtm-row{padding:7px 10px;font-size:12px;color:var(--txt2);background:var(--teal-l)!important}
 .dtable input.lnk-org{background:var(--c2l)!important;color:var(--c2)!important;font-weight:600}
@@ -918,7 +939,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
       <div class="sec">
         <div class="sec-head">
           <span class="sec-title">🔷 Channel Samples <span class="sec-badge badge-l">CA · CA_SEL · CT</span></span>
-          <span class="qc-chip" id="qcCh">QC –</span>
+          <span class="qc-chip" id="qcCh">QC set –</span>
           <div class="sec-actions">
             <button class="btn-tab-csv t4" onclick="exportTab('ch')" title="Descargar CSV Channel Samples — todas las columnas">⬇ CSV Tab 4</button>
             <button class="sec-add" onclick="addChSample()">+ Muestra</button>
@@ -973,7 +994,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
       <div class="sec">
         <div class="sec-head">
           <span class="sec-title">🔶 Puntual Samples <span class="sec-badge" style="background:#FFE4E6;color:#9F1239;border:1px solid #FECDD3">FL</span> <span class="sec-badge badge-s">PA</span></span>
-          <span class="qc-chip" id="qcPt">QC –</span>
+          <span class="qc-chip" id="qcPt">QC set –</span>
           <div class="sec-actions">
             <button class="btn-tab-csv t5" onclick="exportTab('pt')" title="Descargar CSV Puntual Samples — todas las columnas">⬇ CSV Tab 5</button>
             <button class="sec-add" onclick="addPtSample()">+ Muestra</button>
@@ -1032,6 +1053,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
       <div class="map-bar">
         <button onclick="mapFit()">⤢ Ajustar</button>
         <button id="mapGpsBtn" onclick="mapToggleGps()">📍 Mi posición</button>
+        <button id="navBtn" onclick="navToggle()">🧭 Brújula</button>
         <button onclick="mapNewGps()">＋ Punto nuevo con GPS</button>
         <button onclick="mapLayers()">🗂 Capas</button>
         <label><input type="checkbox" id="mapLbl" checked onchange="mapDraw()"> Etiquetas</label>
@@ -1041,6 +1063,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
         <canvas id="mapCanvas"></canvas>
         <div class="map-legend"><i style="background:#1C3055"></i>punto <i style="background:#0E7490"></i>con canal <i style="background:#C2410C"></i>con muestras <i style="background:#2563EB"></i>tú</div>
         <div class="map-card" id="mapCard"></div>
+        <div class="nav-panel" id="navPanel"></div>
       </div>
     </div>
 
@@ -1059,8 +1082,8 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v10.2-C';
-const QC_EVERY = 8;   // 1 control (blanco, estándar o duplicado) cada 8 muestras originales
+const APP_VERSION = 'v10.4-C';
+// QC: ver QC_RULES (procedimiento PR-EXP-ANZA-001, sets de 40 muestras)
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // ══════════════════════════════════════════════════════════════
 //  DOMAINS
@@ -3623,26 +3646,116 @@ function markDupSids() {
   });
 }
 
-// QC: muestras originales desde el último control, en el orden de registro (fecha, punto, fila)
-function qcStream(kind) {
-  const curId = (curr >= 0 && records[curr]) ? records[curr].id : null;
-  const saved = records.filter(r => r.id !== curId)
-    .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || String(a.id).localeCompare(String(b.id)));
+// ── QC según PR-EXP-ANZA-001 "Inserción de muestras de control" (v002) ──
+// Cada lote se divide en sets de 40 muestras con numeración consecutiva.
+//  · Roca (canales, paneles, grabs), núcleos y suelo horizonte C: 35 originales + 5 controles (BKG, ST, DU, DUG, DUP)
+//  · Sedimentos y suelo horizonte B: 37 originales + 3 controles (BKF, ST de baja ley, DU)
+//  · Un lote no debe pasar de 80 muestras. Set incompleto: proporción 8:1, prioridad blancos y estándares.
+const QC_SET = 40, QC_MAX_LOTE = 80;
+const QC_RULES = {
+  roca:    {nombre: 'roca (canales, paneles, grabs), núcleos y suelo horizonte C', orig: 35, need: ['BKG', 'ST', 'DU', 'DUG', 'DUP']},
+  suelo_b: {nombre: 'sedimentos y suelo horizonte B', orig: 37, need: ['BKF', 'ST', 'DU']}
+};
+const QC_STREAM_RULE = {ch: 'roca', pt: 'roca'};
+const QC_STREAM_NAME = {ch: 'Muestras de canal', pt: 'Muestras puntuales'};
+function qcClass(ctrl) {
+  const c = String(ctrl || '').trim().toUpperCase();
+  if(!c || c === 'NONE') return 'ORIG';
+  if(['DU', 'DUG', 'DUP', 'BKG', 'BKF'].includes(c)) return c;
+  return 'ST';   // cualquier otro código de la lista de controles es un material de referencia
+}
+// Secuencia de muestras de un tipo, en orden de registro (fecha, punto, fila)
+function qcSequence(kind, recs) {
+  let list;
+  if(recs) list = recs;
+  else {
+    const curId = (curr >= 0 && records[curr]) ? records[curr].id : null;
+    list = records.filter(r => r.id !== curId);
+    const cur = {id: document.getElementById('h_pid').value.trim(), fecha: document.getElementById('h_fecha').value,
+                 chSamples: collectChSamplesFromDOM(), ptSamples: collectPtSamplesFromDOM()};
+    list = [...list, cur];
+  }
+  const sorted = list.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || String(a.id).localeCompare(String(b.id)));
   const seq = [];
-  const push = s => { if(String(s.sid || '').trim()) seq.push(mxKind(s.ctrl)); };
-  saved.forEach(r => ((kind === 'ch' ? r.chSamples : r.ptSamples) || []).forEach(push));
-  (kind === 'ch' ? collectChSamplesFromDOM() : collectPtSamplesFromDOM()).forEach(push);
-  let n = 0; for(let i = seq.length - 1; i >= 0; i--) { if(seq[i] !== 'orig') break; n++; }
-  return n;
+  sorted.forEach(r => ((kind === 'ch' ? r.chSamples : r.ptSamples) || []).forEach(s => {
+    const sid = String(s.sid || '').trim();
+    if(sid) seq.push({sid, cls: qcClass(s.ctrl), batch: String(s.dispatch || '').trim(), point: r.id});
+  }));
+  return seq;
+}
+function qcEvalSet(set, rule) {
+  const have = {}; set.forEach(s => have[s.cls] = (have[s.cls] || 0) + 1);
+  return {n: set.length, have, missing: rule.need.filter(c => !have[c]), remaining: QC_SET - set.length,
+          controls: set.filter(s => s.cls !== 'ORIG').length};
+}
+// Estado del set en curso (el del lote de la última muestra registrada)
+function qcStatus(kind) {
+  const rule = QC_RULES[QC_STREAM_RULE[kind]], seq = qcSequence(kind);
+  if(!seq.length) return null;
+  const batch = seq[seq.length - 1].batch, inBatch = seq.filter(s => s.batch === batch);
+  const k = Math.floor((inBatch.length - 1) / QC_SET), set = inBatch.slice(k * QC_SET);
+  return Object.assign(qcEvalSet(set, rule), {setNo: k + 1, batch, batchN: inBatch.length, rule});
 }
 function updateQC() {
   for(const [k, id] of [['ch', 'qcCh'], ['pt', 'qcPt']]) {
     const el = document.getElementById(id); if(!el) continue;
-    let n = 0; try { n = qcStream(k); } catch(e) {}
-    el.textContent = n >= QC_EVERY ? `QC ${n}/${QC_EVERY} · toca control` : `QC ${n}/${QC_EVERY}`;
-    el.className = 'qc-chip' + (n >= QC_EVERY ? ' due' : n >= QC_EVERY - 2 ? ' near' : '');
-    el.title = `${n} muestra(s) original(es) desde el último control (blanco, estándar o duplicado). Regla: 1 control cada ${QC_EVERY} muestras.`;
+    let st = null; try { st = qcStatus(k); } catch(e) {}
+    const rule = QC_RULES[QC_STREAM_RULE[k]];
+    if(!st) { el.textContent = 'QC set –'; el.className = 'qc-chip';
+      el.title = `Cada set de ${QC_SET} muestras lleva ${rule.orig} originales y ${rule.need.length} controles: ${rule.need.join(', ')}.`; continue; }
+    const miss = st.missing.length;
+    let txt = `QC set ${st.setNo} · ${st.n}/${QC_SET}`, cls = '';
+    if(!miss) txt += ' · controles completos';
+    else {
+      txt += ' · faltan ' + st.missing.join(', ');
+      if(st.remaining < miss) { cls = ' due'; txt += ' · ya no alcanzan los cupos'; }
+      else if(st.remaining === miss) cls = ' due';      // no sobran cupos: cada muestra que sigue debe ser un control
+      else if(st.remaining <= miss + 5) cls = ' near';
+    }
+    if(st.batchN > QC_MAX_LOTE) { cls = ' due'; txt += ` · lote de ${st.batchN} (máx. ${QC_MAX_LOTE})`; }
+    el.textContent = txt; el.className = 'qc-chip' + cls;
+    el.title = `Procedimiento PR-EXP-ANZA-001 · ${rule.nombre}: cada set de ${QC_SET} muestras lleva ${rule.orig} originales y ${rule.need.length} controles (${rule.need.join(', ')}). ` +
+      `El geólogo decide el orden: el blanco después de una zona mineralizada y un estándar acorde a la ley esperada. ` +
+      `Lote ${st.batch || '(sin lote asignado)'}: ${st.batchN} muestra(s); quedan ${Math.max(0, st.remaining)} cupo(s) en este set.`;
   }
+}
+// Revisión por lote y set (para la revisión del punto y el exporte a MX Deposit)
+function qcBatchReport(recs, kind) {
+  const rule = QC_RULES[QC_STREAM_RULE[kind]], seq = qcSequence(kind, recs), out = [], name = QC_STREAM_NAME[kind];
+  const batches = new Map();
+  seq.forEach(s => { if(!batches.has(s.batch)) batches.set(s.batch, []); batches.get(s.batch).push(s); });
+  batches.forEach((list, batch) => {
+    const lab = batch ? `lote ${batch}` : 'muestras sin lote';
+    if(!batch) out.push(`${name}: ${list.length} muestra(s) sin Dispatch / Batch: el control QC se revisa por lote.`);
+    if(list.length > QC_MAX_LOTE) out.push(`${name}, ${lab}: ${list.length} muestras; un envío no debe pasar de ${QC_MAX_LOTE}.`);
+    for(let k = 0; k * QC_SET < list.length; k++) {
+      const set = list.slice(k * QC_SET, (k + 1) * QC_SET), ev = qcEvalSet(set, rule);
+      const tag = `${name}, ${lab}, set ${k + 1} (${set[0].sid} a ${set[set.length - 1].sid})`;
+      if(set.length === QC_SET) {
+        if(ev.missing.length) out.push(`${tag}: faltan ${ev.missing.join(', ')}.`);
+        const extra = ev.controls - rule.need.length; if(extra > 0) out.push(`${tag}: ${ev.controls} controles; el procedimiento pide ${rule.need.length}.`);
+      } else {
+        // set incompleto: proporción 8:1, prioridad blanco y estándar
+        const expected = Math.round(set.length / 8);
+        if(ev.controls < expected) out.push(`${tag}: set incompleto de ${set.length} muestras con ${ev.controls} control(es); se esperan unos ${expected} (proporción 8:1).`);
+        const blank = rule.need.find(c => c.startsWith('BK'));
+        if(expected >= 1 && !ev.have[blank]) out.push(`${tag}: falta el blanco (${blank}), que tiene prioridad.`);
+        if(expected >= 2 && !ev.have.ST) out.push(`${tag}: falta el estándar (ST), que tiene prioridad.`);
+      }
+    }
+  });
+  return out;
+}
+function qcHtml() {
+  const lines = [];
+  for(const k of ['ch', 'pt']) {
+    const st = qcStatus(k); if(!st) continue;
+    lines.push(`<li><b>${QC_STREAM_NAME[k]}</b>: lote ${esc(st.batch || '(sin lote)')}, set ${st.setNo} con ${st.n}/${QC_SET} muestras · ${st.missing.length ? 'faltan ' + esc(st.missing.join(', ')) : 'controles completos'}</li>`);
+  }
+  const rule = QC_RULES.roca;
+  return `<h4>Control de calidad (PR-EXP-ANZA-001)</h4>
+    <p class="muted">Cada set de ${QC_SET} muestras de ${rule.nombre} lleva ${rule.orig} originales y ${rule.need.length} controles: ${rule.need.join(', ')}. Lotes de máximo ${QC_MAX_LOTE} muestras.</p>
+    ${lines.length ? `<ul class="gc-warn">${lines.join('')}</ul>` : '<p class="muted">Sin muestras todavía.</p>'}`;
 }
 
 // Ángulo (°) entre una lineación y el plano que la contiene: debería ser ~0
@@ -3739,10 +3852,12 @@ function validateRecord(r) {
 function showValidation() {
   const rec = collectRecordNormalized();
   const W = validateRecord(rec);
-  const n = qcStream('ch'), m = qcStream('pt');
+  const curId = (curr >= 0 && records[curr]) ? records[curr].id : null;
+  const qcW = ['ch', 'pt'].flatMap(k => qcBatchReport([...records.filter(r => r.id !== curId), rec], k));
   openModal(`<h3>✔ Revisión de ${esc(rec.id || '(sin Point ID)')}</h3>
     ${W.length ? `<p>${W.length} advertencia(s). Puedes guardar igual; corrige lo que aplique.</p><ul class="gc-warn">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="ok">Sin advertencias.</p>'}
-    <p class="muted">QC (1 cada ${QC_EVERY}): canal ${n}/${QC_EVERY} · puntual ${m}/${QC_EVERY} originales desde el último control.</p>
+    ${qcHtml()}
+    ${qcW.length ? `<ul class="gc-warn">${qcW.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <div class="gc-row"><button onclick="closeModal()">Cerrar</button></div>`);
 }
 
@@ -4362,8 +4477,9 @@ async function mapShow() {
   await mapLoadStored();
   mapResize();
   if(MAP.cx == null) mapFit(); else mapDraw();
+  if(NAV.on) { navResume(); navRender(); }
 }
-function mapHide() { if(!MAP.visible) return; MAP.visible = false; mapStopGps(); }
+function mapHide() { if(!MAP.visible) return; MAP.visible = false; mapStopGps(); navPause(); }
 function mapResize() {
   const wrap = document.getElementById('mapWrap'), c = document.getElementById('mapCanvas');
   if(!wrap || !c) return;
@@ -4440,13 +4556,16 @@ function mapDraw() {
   for(let x = Math.ceil(wx0 / step) * step; x <= wx1; x += step) { const [px] = w2s(x, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke(); ctx.fillText(Math.round(x).toLocaleString('es-CO'), px + 3, 12); }
   for(let y = Math.ceil(wy0 / step) * step; y <= wy1; y += step) { const [, py] = w2s(0, y); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke(); ctx.fillText(Math.round(y).toLocaleString('es-CO'), 3, py - 3); }
   // capas GeoJSON
+  MAP.lhits = [];
   const lbl = document.getElementById('mapLbl')?.checked;
   for(const L of MAP.layers) {
     if(L.hidden) continue;
     ctx.strokeStyle = L.color; ctx.fillStyle = L.color; ctx.lineWidth = 1.8;
     for(const f of L.feats) {
       ctx.strokeStyle = L.color; ctx.fillStyle = L.color; ctx.lineWidth = 1.8;
-      if(f.t === 'pt') f.parts.forEach(part => part.forEach(([x, y]) => { const [px, py] = w2s(x, y); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, 7); ctx.fill(); }));
+      if(f.t === 'pt') f.parts.forEach(part => part.forEach(([x, y]) => { const [px, py] = w2s(x, y); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, 7); ctx.fill();
+        if(px > -10 && py > -10 && px < W + 10 && py < H + 10) MAP.lhits.push({x: px, y: py, e: x, n: y, label: f.label, layer: L.name, li: MAP.layers.indexOf(L), visited: NAV.visited.has(navKey(x, y))});
+        if(NAV.visited.has(navKey(x, y))) { ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.strokeStyle = '#15803D'; ctx.lineWidth = 2; ctx.stroke(); ctx.strokeStyle = L.color; ctx.lineWidth = 1.8; } }));
       else {
         ctx.beginPath();
         f.parts.forEach(part => part.forEach(([x, y], i) => { const [px, py] = w2s(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }));
@@ -4480,6 +4599,16 @@ function mapDraw() {
     const [px, py] = w2s(MAP.gps.e, MAP.gps.n), r = Math.max(6, MAP.gps.acc * s);
     ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fillStyle = 'rgba(37,99,235,.15)'; ctx.fill(); ctx.strokeStyle = 'rgba(37,99,235,.5)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.fillStyle = '#2563EB'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  // brújula: cono de dirección y línea al destino
+  if(NAV.on) {
+    const Hd = navHeading();
+    if(MAP.gps && Hd) { const [px, py] = w2s(MAP.gps.e, MAP.gps.n), a = (Hd.h - 90) * Math.PI / 180, wd = 22 * Math.PI / 180;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 48, a - wd, a + wd); ctx.closePath(); ctx.fillStyle = 'rgba(37,99,235,.25)'; ctx.fill(); }
+    if(NAV.target) { const [tx, ty] = w2s(NAV.target.e, NAV.target.n);
+      if(MAP.gps) { const [px, py] = w2s(MAP.gps.e, MAP.gps.n); ctx.setLineDash([6, 5]); ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.beginPath(); ctx.arc(tx, ty, 11, 0, 7); ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.arc(tx, ty, 3, 0, 7); ctx.fillStyle = '#2563EB'; ctx.fill(); }
   }
   // escala y norte
   const len = niceStep(100 / s), lp = len * s;
@@ -4531,21 +4660,27 @@ function mapInitEvents() {
   }, {passive: false});
 }
 function mapTap(x, y) {
-  let best = null, bd = 24;
+  let best = null, bd = 24, lb = null;
   MAP.hits.forEach(h => { const d = Math.hypot(h.x - x, h.y - y); if(d < bd) { bd = d; best = h.p; } });
+  if(!best) { let ld = 22; (MAP.lhits || []).forEach(h => { const d = Math.hypot(h.x - x, h.y - y); if(d < ld) { ld = d; lb = h; } }); }
   const card = document.getElementById('mapCard');
+  const goBtn = (e, n, name, li) => `<button class="btn-gps" data-e="${(+e).toFixed(2)}" data-n="${(+n).toFixed(2)}" data-name="${esc(name)}" data-li="${li === undefined ? '' : li}" onclick="navSetTarget(this.dataset.e, this.dataset.n, this.dataset.name, this.dataset.li)">🧭 Ir aquí</button>`;
+  const closeBtn = `<button class="btn-gps" style="background:var(--bg);color:var(--navy);border:1px solid var(--border)" onclick="mapCloseCard()">✕</button>`;
+  const dist = (e, n) => MAP.gps ? ` · a ${navFmtDist(Math.hypot(e - MAP.gps.e, n - MAP.gps.n))} de ti` : '';
   if(best) {
     const r = best.rec;
     card.innerHTML = `<b style="font-family:'IBM Plex Mono',monospace;color:var(--teal)">${esc(best.id)}</b> · ${esc(r.fecha || '')} · ${esc(r.dataset || '')} · ${esc(r.geologo || '')}
-      <br><span class="muted">E ${best.e.toFixed(1)} · N ${best.n.toFixed(1)} · Z ${esc(r.elev || '–')}${r.loc_acc ? ' · ±' + esc(r.loc_acc) + ' m' : ''}</span>
+      <br><span class="muted">E ${best.e.toFixed(1)} · N ${best.n.toFixed(1)} · Z ${esc(r.elev || '–')}${r.loc_acc ? ' · ±' + esc(r.loc_acc) + ' m' : ''}${dist(best.e, best.n)}</span>
       <br>${best.nCh} canal(es) · ${best.nS} muestra(s) · ${(r.lithoRows || [])[0]?.litho ? 'Litho ' + esc(r.lithoRows[0].litho) : ''}
-      <div class="gc-row" style="margin-top:8px"><button class="btn-gps" data-id="${esc(best.id)}" onclick="mapOpen(this.dataset.id)">Abrir punto</button>
-      <button class="btn-gps" style="background:var(--bg);color:var(--navy);border:1px solid var(--border)" onclick="mapCloseCard()">✕</button></div>`;
+      <div class="gc-row" style="margin-top:8px"><button class="btn-gps" data-id="${esc(best.id)}" onclick="mapOpen(this.dataset.id)">Abrir punto</button>${goBtn(best.e, best.n, best.id)}${closeBtn}</div>`;
+  } else if(lb) {
+    card.innerHTML = `<b>${esc(lb.label || '(sin nombre)')}</b> <span class="muted">· capa ${esc(lb.layer)}${lb.visited ? ' · visitado' : ''}</span>
+      <br><span class="muted">E ${lb.e.toFixed(1)} · N ${lb.n.toFixed(1)}${dist(lb.e, lb.n)}</span>
+      <div class="gc-row" style="margin-top:8px">${goBtn(lb.e, lb.n, lb.label || lb.layer, lb.li)}${closeBtn}</div>`;
   } else {
     const [e, n] = s2w(x, y);
-    const d = MAP.gps ? ` · a ${Math.hypot(e - MAP.gps.e, n - MAP.gps.n).toFixed(0)} m de tu posición` : '';
-    card.innerHTML = `<span class="muted">Lugar tocado:</span> <b style="font-family:'IBM Plex Mono',monospace">E ${e.toFixed(0)} · N ${n.toFixed(0)}</b>${d}
-      <button class="btn-gps" style="float:right;height:30px;background:var(--bg);color:var(--navy);border:1px solid var(--border)" onclick="mapCloseCard()">✕</button>`;
+    card.innerHTML = `<span class="muted">Lugar tocado:</span> <b style="font-family:'IBM Plex Mono',monospace">E ${e.toFixed(0)} · N ${n.toFixed(0)}</b>${dist(e, n)}
+      <div class="gc-row" style="margin-top:8px">${goBtn(e, n, `E ${e.toFixed(0)} N ${n.toFixed(0)}`)}${closeBtn}</div>`;
   }
   card.classList.add('open');
 }
@@ -4569,7 +4704,8 @@ function mapStartGps() {
   if(!('geolocation' in navigator)) { toast('Este navegador no ofrece GPS'); return; }
   let first = true;
   MAP.watch = navigator.geolocation.watchPosition(p => {
-    const u = ll2utm(p.coords.latitude, p.coords.longitude); MAP.gps = {e: u.e, n: u.n, acc: p.coords.accuracy};
+    const u = ll2utm(p.coords.latitude, p.coords.longitude); MAP.gps = {e: u.e, n: u.n, acc: p.coords.accuracy, hd: p.coords.heading, spd: p.coords.speed};
+    navOnGps();
     if(first) { first = false; const [px, py] = w2s(u.e, u.n); if(px < 0 || py < 0 || px > MAP.w || py > MAP.h) { MAP.cx = u.e; MAP.cy = u.n; } }
     if(b) b.textContent = `📍 ±${p.coords.accuracy.toFixed(0)} m`;
     mapReq();
@@ -4709,6 +4845,194 @@ async function exportGeoJSON() {
   dlBlob(new Blob([JSON.stringify({type: 'FeatureCollection', name: campCode() + '_GEO', features: F})], {type: 'application/geo+json'}),
     `${campCode()}_GIS${nSel ? '_sel' + nSel : '_todos'}_${new Date().toISOString().slice(0,10)}.geojson`);
   toast(`⬇ GeoJSON · ${F.length} elementos (puntos, canales y muestras)`);
+}
+
+
+// ══════════════════════════════════════════════════════════════
+//  v10.4-C · BRÚJULA Y NAVEGACIÓN A PUNTOS
+//  Rumbo del teléfono (magnetómetro) + declinación → norte verdadero.
+//  Si la brújula no responde, usa el rumbo del GPS mientras se camina.
+//  En UTM 18N la convergencia de meridianos en Anzá es ~0,1°: se ignora.
+// ══════════════════════════════════════════════════════════════
+const NAV = {on: false, hMag: null, vx: 0, vy: 0, lastOri: 0, t0: 0, tilt: false, decl: null, cfgLoaded: false,
+             target: null, visited: new Set(), listening: false, ev: '', arrivedFor: ''};
+const navKey = (e, n) => `${(+e).toFixed(1)},${(+n).toFixed(1)}`;
+const navCard = d => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(d / 45) % 8];
+async function navLoadCfg() {
+  if(NAV.cfgLoaded) return; NAV.cfgLoaded = true;
+  try { const c = await metaGet('navcfg'); if(c && typeof c.decl === 'number') NAV.decl = c.decl; } catch(e) {}
+}
+// rumbo del teléfono respecto al norte verdadero (o magnético si no hay declinación)
+function navHeading() {
+  if(NAV.hMag !== null && Date.now() - NAV.lastOri < 3000)
+    return {h: ((NAV.hMag + (NAV.decl || 0)) % 360 + 360) % 360, kind: NAV.decl === null ? 'norte magnético' : 'norte verdadero', src: 'brújula'};
+  const g = MAP.gps;
+  if(g && g.hd !== null && g.hd !== undefined && !isNaN(g.hd) && (g.spd || 0) > 0.6)
+    return {h: g.hd, kind: 'norte verdadero', src: 'GPS, caminando'};
+  return null;
+}
+function navOnOri(e) {
+  let h = null;
+  if(typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;   // iOS
+  else if((e.absolute === true || e.type === 'deviceorientationabsolute') && e.alpha !== null && e.alpha !== undefined) h = 360 - e.alpha;  // Android
+  if(h === null) return;
+  const so = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  h = ((h + so) % 360 + 360) % 360;
+  const r = h * Math.PI / 180, k = NAV.hMag === null ? 1 : 0.25;          // suavizado circular
+  NAV.vx = NAV.vx * (1 - k) + Math.sin(r) * k; NAV.vy = NAV.vy * (1 - k) + Math.cos(r) * k;
+  NAV.hMag = (Math.atan2(NAV.vx, NAV.vy) * 180 / Math.PI + 360) % 360;
+  NAV.tilt = (e.beta !== null && e.beta !== undefined && Math.abs(e.beta) > 40) || (e.gamma !== null && e.gamma !== undefined && Math.abs(e.gamma) > 40);
+  NAV.lastOri = Date.now();
+  navSoon();
+}
+let _navRaf = 0;
+function navSoon() { if(!_navRaf) _navRaf = requestAnimationFrame(() => { _navRaf = 0; navRender(); if(MAP.visible) mapDraw(); }); }
+function navListen() {
+  if(NAV.listening) return;
+  const add = () => {
+    NAV.ev = ('ondeviceorientationabsolute' in window) ? 'deviceorientationabsolute' : 'deviceorientation';
+    window.addEventListener(NAV.ev, navOnOri, true); NAV.listening = true;
+  };
+  add();   // el escuchador se agrega siempre; en iPhone además hay que pedir permiso (dentro del toque del botón)
+  if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try { DeviceOrientationEvent.requestPermission().then(s => { if(s !== 'granted') toast('⛔ Permiso de brújula denegado: actívalo en la configuración del navegador'); }).catch(() => {}); } catch(e) {}
+  }
+}
+function navUnlisten() { if(NAV.listening) { window.removeEventListener(NAV.ev, navOnOri, true); NAV.listening = false; } }
+async function navToggle() {
+  NAV.on = !NAV.on;
+  document.getElementById('navBtn')?.classList.toggle('on', NAV.on);
+  document.getElementById('navPanel')?.classList.toggle('open', NAV.on);
+  if(NAV.on) { navListen(); await navLoadCfg(); if(MAP.watch === null) mapStartGps(); NAV.t0 = Date.now(); navRender(); setTimeout(navRender, 3500); }
+  else navUnlisten();
+  mapDraw();
+}
+function navPause() { navUnlisten(); }
+function navResume() { navListen(); if(MAP.watch === null) mapStartGps(); }
+function navOnGps() { if(NAV.on) navSoon(); }
+function navSetTarget(e, n, name, layer) {
+  NAV.target = {e: +e, n: +n, name: name || 'Destino', layer: (layer === undefined || layer === null || layer === '') ? null : +layer};
+  NAV.arrivedFor = '';
+  mapCloseCard();
+  navFitView();
+  if(!NAV.on) navToggle(); else { navRender(); mapDraw(); }
+  toast('🧭 Destino: ' + NAV.target.name);
+}
+// si el destino no está a la vista, encuadra tu posición y el destino
+function navFitView() {
+  const t = NAV.target, g = MAP.gps; if(!t || !MAP.w || MAP.cx === null) return;
+  const [tx, ty] = w2s(t.e, t.n), inView = tx > 30 && ty > 30 && tx < MAP.w - 30 && ty < MAP.h - 30;
+  const [gx, gy] = g ? w2s(g.e, g.n) : [tx, ty];
+  const gIn = gx > 0 && gy > 0 && gx < MAP.w && gy < MAP.h, span = Math.hypot(tx - gx, ty - gy);
+  if(inView && gIn && (g ? span > 60 : MAP.s > 0.05)) return;   // ya se ve bien: no mover el mapa
+  const xs = [t.e].concat(g ? [g.e] : []), ys = [t.n].concat(g ? [g.n] : []);
+  const dx = Math.max(150, Math.max(...xs) - Math.min(...xs)), dy = Math.max(150, Math.max(...ys) - Math.min(...ys));
+  MAP.cx = (Math.max(...xs) + Math.min(...xs)) / 2; MAP.cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  MAP.s = Math.min(MAP.w / dx, MAP.h / dy) * 0.55;
+}
+function navClearTarget() { NAV.target = null; navRender(); mapDraw(); }
+function navBearing() {
+  const g = MAP.gps, t = NAV.target; if(!g || !t) return null;
+  const dE = t.e - g.e, dN = t.n - g.n;
+  return {d: Math.hypot(dE, dN), b: (Math.atan2(dE, dN) * 180 / Math.PI + 360) % 360};
+}
+// punto más cercano de una capa GeoJSON (los ya visitados se saltan)
+function navNearest(li) {
+  const L = MAP.layers[li], g = MAP.gps;
+  if(!L) return;
+  if(!g) { toast('Esperando posición GPS…'); return; }
+  let best = null, bd = Infinity;
+  L.feats.forEach(f => { if(f.t !== 'pt') return; f.parts.forEach(part => part.forEach(([x, y]) => {
+    if(NAV.visited.has(navKey(x, y))) return;
+    const d = Math.hypot(x - g.e, y - g.n); if(d < bd) { bd = d; best = {e: x, n: y, name: f.label || L.name}; }
+  })); });
+  if(!best) { toast('No quedan puntos sin visitar en ' + L.name); return; }
+  closeModal(); navSetTarget(best.e, best.n, best.name, li);
+}
+function navNext() {
+  if(!NAV.target) return;
+  NAV.visited.add(navKey(NAV.target.e, NAV.target.n));
+  if(NAV.target.layer !== null) navNearest(NAV.target.layer); else navClearTarget();
+}
+async function navCreateHere() {
+  const t = NAV.target; if(!t) return;
+  NAV.visited.add(navKey(t.e, t.n));
+  if(!(await leaveCurrent())) return;
+  newRecord();
+  const com = document.getElementById('h_com'); if(com) com.value = 'Punto planificado: ' + t.name;
+  scheduleDraft();
+  switchTab(0, document.querySelectorAll('.tab-btn')[0]);
+  openGPS();
+}
+function navFmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(2) + ' km' : d.toFixed(0) + ' m'; }
+function navRender() {
+  const el = document.getElementById('navPanel'); if(!el || !NAV.on) return;
+  const H = navHeading(), g = MAP.gps, bt = navBearing();
+  const rot = H ? -H.h : 0, rel = bt ? (H ? bt.b - H.h : bt.b) : null;
+  const ticks = Array.from({length: 12}, (_, i) => i * 30).map(a => `<line x1="0" y1="-50" x2="0" y2="${a % 90 ? -45 : -42}" transform="rotate(${a})" stroke="var(--txt3)" stroke-width="${a % 90 ? 1 : 2}"/>`).join('');
+  const lt = (t, a, c) => `<text x="0" y="-31" transform="rotate(${a})" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${t}</text>`;
+  el.classList.toggle('mini', !!NAV.mini);
+  const svg = `<svg viewBox="-60 -60 120 120" class="nav-rose" onclick="NAV.mini=!NAV.mini;navRender()" style="cursor:pointer">
+      <g transform="rotate(${rot.toFixed(1)})"><circle r="50" fill="var(--white)" stroke="var(--border2)" stroke-width="1.5"/>${ticks}
+        ${lt('N', 0, '#DC2626')}${lt('E', 90, 'var(--navy)')}${lt('S', 180, 'var(--navy)')}${lt('O', 270, 'var(--navy)')}</g>
+      ${rel !== null ? `<g transform="rotate(${rel.toFixed(1)})"><line x1="0" y1="8" x2="0" y2="-30" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/><polygon points="0,-44 -9,-28 9,-28" fill="#2563EB"/></g>` : ''}
+      <polygon points="0,-59 -6,-51 6,-51" fill="var(--navy)"/><circle r="4" fill="var(--navy)"/></svg>`;
+  const lines = [];
+  lines.push(`<div class="nav-h">${H ? `${H.h.toFixed(0)}° <span>${navCard(H.h)}</span>` : '—'}</div>`);
+  lines.push(`<div class="muted">${H ? `${H.kind} · ${H.src}` : 'esperando la brújula…'}</div>`);
+  if(NAV.tilt && H && H.src === 'brújula') lines.push('<div class="nav-warn">Pon el teléfono horizontal</div>');
+  if(!H && Date.now() - NAV.t0 > 3000) lines.push('<div class="nav-warn">La brújula no responde en este navegador. Camina unos pasos: se usará el rumbo del GPS. Funciona mejor con la app instalada desde https.</div>');
+  if(NAV.decl === null) lines.push('<div class="muted">Sin declinación: <a href="#" onclick="navDeclModal();return false">ajustar</a></div>');
+  if(NAV.target) {
+    lines.push(`<div class="nav-t"><b>${esc(NAV.target.name)}</b></div>`);
+    if(bt) {
+      lines.push(`<div class="nav-d">${navFmtDist(bt.d)} · ${bt.b.toFixed(0)}° ${navCard(bt.b)}</div>`);
+      lines.push(`<div class="muted">GPS ±${(g.acc || 0).toFixed(0)} m</div>`);
+      const near = Math.max(8, Math.min(g.acc || 0, 20));
+      if(bt.d <= near) {
+        lines.push(`<div class="nav-ok">✅ Llegaste</div><div class="gc-row" style="margin-top:4px"><button onclick="navCreateHere()">Crear punto aquí</button>${NAV.target.layer !== null ? '<button class="sec" onclick="navNext()">Siguiente</button>' : ''}</div>`);
+        if(NAV.arrivedFor !== NAV.target.name) { NAV.arrivedFor = NAV.target.name; try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch(e) {} toast('✅ Llegaste a ' + NAV.target.name); }
+      }
+    } else lines.push('<div class="muted">Esperando posición GPS…</div>');
+  } else lines.push('<div class="muted">Sin destino: toca un punto del mapa → 🧭 Ir aquí, o usa Destino.</div>');
+  lines.push('<div class="muted" style="font-size:10.5px">Toca la rosa para achicar o agrandar</div>');
+  el.innerHTML = svg + `<div class="nav-info">${lines.join('')}</div>
+    <div class="nav-btns"><button onclick="navDestModal()">Destino…</button><button onclick="navDeclModal()">Declinación</button>${NAV.target ? '<button onclick="navClearTarget()">Quitar destino</button>' : ''}<button onclick="navToggle()">✕</button></div>`;
+}
+function navDestModal() {
+  const lays = MAP.layers.map((L, i) => ({i, name: L.name, n: L.feats.filter(f => f.t === 'pt').reduce((a, f) => a + f.parts.reduce((b, p) => b + p.length, 0), 0)})).filter(x => x.n);
+  openModal(`<h3>🧭 Destino</h3>
+    <div class="gc-step"><b>Ir a una coordenada</b> (UTM 18N)
+      <p><input type="text" id="navE" placeholder="Este" inputmode="decimal" style="max-width:140px"> <input type="text" id="navN" placeholder="Norte" inputmode="decimal" style="max-width:140px"></p>
+      <p><input type="text" id="navName" placeholder="Nombre (opcional)" style="max-width:290px"></p>
+      <div class="gc-row"><button onclick="navGoCoord()">Ir</button></div></div>
+    <div class="gc-step"><b>Punto planificado más cercano</b>
+      <p class="muted">De una capa GeoJSON cargada en 🗂 Capas (por ejemplo, la malla de muestreo). Al llegar, "Siguiente" te lleva al más cercano que no hayas visitado.</p>
+      ${lays.length ? lays.map(x => `<div class="gc-row"><button class="sec" onclick="navNearest(${x.i})">Más cercano de ${esc(x.name)} (${x.n})</button></div>`).join('') : '<p class="muted">No hay capas con puntos.</p>'}
+      ${NAV.visited.size ? `<p class="muted">${NAV.visited.size} punto(s) marcados como visitados en esta sesión. <a href="#" onclick="NAV.visited.clear();navDestModal();return false">Reiniciar</a></p>` : ''}</div>
+    <p class="muted">También puedes tocar cualquier punto o lugar del mapa y elegir 🧭 Ir aquí.</p>
+    <div class="gc-row"><button class="sec" onclick="closeModal()">Cerrar</button></div>`);
+}
+function navGoCoord() {
+  const g = id => parseFloat(String(document.getElementById(id).value).replace(',', '.'));
+  const e = g('navE'), n = g('navN');
+  if(isNaN(e) || isNaN(n)) { toast('Escribe Este y Norte'); return; }
+  if(Math.abs(e) <= 180 && Math.abs(n) <= 90) { toast('Escribe coordenadas UTM, no grados'); return; }
+  const name = (document.getElementById('navName').value || '').trim() || `E ${e.toFixed(0)} N ${n.toFixed(0)}`;
+  closeModal(); navSetTarget(e, n, name);
+}
+function navDeclModal() {
+  openModal(`<h3>🧭 Declinación magnética</h3>
+    <p>La brújula del teléfono marca el norte magnético. Con la declinación de la zona la app muestra el norte verdadero, que es el del mapa y las coordenadas.</p>
+    <p class="muted">Positiva si es hacia el Este, negativa si es hacia el Oeste. Consúltala para tu zona y fecha en la calculadora de NOAA (Magnetic Field Calculators) o usa el valor que maneje el proyecto. Cambia poco de un año a otro.</p>
+    <p><input type="text" id="navDecl" inputmode="decimal" placeholder="ej. -7.5" value="${NAV.decl === null ? '' : NAV.decl}" style="max-width:140px"> °</p>
+    <div class="gc-row"><button onclick="navSaveDecl()">Guardar</button><button class="sec" onclick="navSaveDecl(true)">Sin declinación</button><button class="sec" onclick="closeModal()">Cancelar</button></div>`);
+}
+async function navSaveDecl(clear) {
+  let v = null;
+  if(!clear) { v = parseFloat(String(document.getElementById('navDecl').value).replace(',', '.')); if(isNaN(v) || Math.abs(v) > 30) { toast('Escribe un valor entre -30 y 30'); return; } }
+  NAV.decl = v; try { await metaPut('navcfg', {decl: v}); } catch(e) {}
+  closeModal(); navRender(); mapDraw(); toast(v === null ? 'Rumbo magnético' : `Declinación ${v}° guardada`);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -5453,6 +5777,7 @@ function mxBuild(recs) {
     }
   }
   seen.forEach((n, id) => { if(n > 1) warn(`${id}: Sample Number repetido ${n} veces`); });
+  ['ch', 'pt'].forEach(k => qcBatchReport(recs, k).forEach(warn));   // procedimiento PR-EXP-ANZA-001
   return {T, W};
 }
 
