@@ -4603,12 +4603,16 @@ function mapDraw() {
   // brújula: cono de dirección y línea al destino
   if(NAV.on) {
     const Hd = navHeading();
-    if(MAP.gps && Hd) { const [px, py] = w2s(MAP.gps.e, MAP.gps.n), a = (Hd.h - 90) * Math.PI / 180, wd = 22 * Math.PI / 180;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 48, a - wd, a + wd); ctx.closePath(); ctx.fillStyle = 'rgba(37,99,235,.25)'; ctx.fill(); }
     if(NAV.target) { const [tx, ty] = w2s(NAV.target.e, NAV.target.n);
       if(MAP.gps) { const [px, py] = w2s(MAP.gps.e, MAP.gps.n); ctx.setLineDash([6, 5]); ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]); }
       ctx.beginPath(); ctx.arc(tx, ty, 11, 0, 7); ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3; ctx.stroke();
       ctx.beginPath(); ctx.arc(tx, ty, 3, 0, 7); ctx.fillStyle = '#2563EB'; ctx.fill(); }
+    if(MAP.gps && Hd) {   // flecha pequeña junto al punto azul, apuntando hacia donde mira el teléfono
+      const [px, py] = w2s(MAP.gps.e, MAP.gps.n);
+      ctx.save(); ctx.translate(px, py); ctx.rotate(Hd.h * Math.PI / 180);
+      ctx.beginPath(); ctx.moveTo(0, -31); ctx.lineTo(9, -14); ctx.lineTo(0, -18); ctx.lineTo(-9, -14); ctx.closePath();
+      ctx.fillStyle = '#1C3055'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore(); }
   }
   // escala y norte
   const len = niceStep(100 / s), lp = len * s;
