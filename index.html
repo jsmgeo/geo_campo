@@ -622,6 +622,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
       <div class="exp-item" onclick="openTrash()">🗑 Papelera…</div>
       <div class="exp-item" onclick="openOrphans()">🧩 Fotos sin asignar…</div>
       <div class="exp-item" onclick="openDTM()">⛰ DTM / elevaciones…</div>
+      <div class="exp-item" onclick="photoCfgModal()">🧭 Dirección en las fotos…</div>
       <div class="exp-item" onclick="openNewCampaign()">🆕 Nueva campaña…</div>
     </div>
   </div>
@@ -1082,7 +1083,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v10.4-C';
+const APP_VERSION = 'v10.5-C';
 // QC: ver QC_RULES (procedimiento PR-EXP-ANZA-001, sets de 40 muestras)
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // ══════════════════════════════════════════════════════════════
@@ -3004,6 +3005,7 @@ function composePhoto(file, prefix, when) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, w, h);
       drawPhotoBanner(ctx, w, h, prefix, when || new Date(), headerMeta(), false);
+      try { if(typeof photoStamp === 'function') photoStamp(ctx, w, h); } catch(e) { console.warn('estampa', e); }
       canvas.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo generar la imagen')), 'image/jpeg', 0.85);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo cargar la imagen')); };
@@ -3183,6 +3185,7 @@ function triggerCamera(type, rowIdx, source) {
     prefix = inputs[0]?.value || '';
     if(!prefix) { toast('⚠ Ingresa un Sample ID antes de tomar fotos'); return; }
   }
+  photoAimCapture(realSource);   // rumbo de la brújula al tocar el botón
   _camContext = {type, rowIdx: realRowIdx, prefix};
   const inp = document.getElementById(realSource === 'gallery' ? 'photoGalleryInput' : 'photoCamInput');
   inp.value = '';
@@ -3195,6 +3198,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const files = [...e.target.files];
     const ctx = _camContext; _camContext = null;
     if(!files.length || !ctx) return;
+    try { await photoPrepareStamp(files); } catch(e) { console.warn('estampa', e); _photoStamp = null; }
     toast(`⏳ Procesando ${files.length} foto${files.length>1?'s':''}...`);
     let ok = 0;
     for(const file of files) {
@@ -3223,6 +3227,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderHeaderPhotos();          // no se redibujan las tablas de muestras (se perderían datos sin guardar)
     refreshPhotoBadges();
     if(_modalRefresh) _modalRefresh();
+    _photoStamp = null;
     bumpRev(); updateStorageInfo();
     toast(`📷 ${ok} de ${files.length} foto${files.length>1?'s':''} guardada${files.length>1?'s':''}`);
   }
@@ -5037,6 +5042,174 @@ async function navSaveDecl(clear) {
   if(!clear) { v = parseFloat(String(document.getElementById('navDecl').value).replace(',', '.')); if(isNaN(v) || Math.abs(v) > 30) { toast('Escribe un valor entre -30 y 30'); return; } }
   NAV.decl = v; try { await metaPut('navcfg', {decl: v}); } catch(e) {}
   closeModal(); navRender(); mapDraw(); toast(v === null ? 'Rumbo magnético' : `Declinación ${v}° guardada`);
+}
+
+
+// ══════════════════════════════════════════════════════════════
+//  v10.5-C · DIRECCIÓN Y MINI MAPA EN LAS FOTOS
+//  La cámara del teléfono pausa la página: la brújula se lee al tocar 📷 Cámara
+//  y, al volver, se confirma (o se toma la dirección actual apuntando de nuevo).
+// ══════════════════════════════════════════════════════════════
+let _photoAim = null, _photoStamp = null, _photoCfgLoaded = false;
+let PHOTOCFG = {mode: 'ask', inset: true};   // mode: ask | auto | off
+async function photoCfgLoad() {
+  if(_photoCfgLoaded) return; _photoCfgLoaded = true;
+  try { Object.assign(PHOTOCFG, (await metaGet('photocfg')) || {}); } catch(e) {}
+}
+function photoAimCapture(source) {
+  photoCfgLoad();
+  if(PHOTOCFG.mode === 'off') { _photoAim = null; return; }
+  try { navListen(); } catch(e) {}
+  let H = null; try { H = navHeading(); } catch(e) {}
+  _photoAim = {h: H ? H.h : null, kind: H ? H.kind : '', src: source, t: Date.now()};
+}
+async function photoPrepareStamp(files) {
+  await photoCfgLoad(); _photoStamp = null;
+  const aim = (_photoAim && Date.now() - _photoAim.t < 10 * 60 * 1000) ? _photoAim : null; _photoAim = null;
+  if(PHOTOCFG.mode === 'off') return;
+  const E = parseFloat(document.getElementById('h_east').value), N = parseFloat(document.getElementById('h_north').value);
+  let h = null, kind = '';
+  if(PHOTOCFG.mode === 'auto') { if(aim && aim.h !== null) { h = aim.h; kind = aim.kind; } }
+  else { const r = await photoAskHeading(aim, files.length); if(r) { h = r.h; kind = r.kind; } }
+  if(h === null && (isNaN(E) || isNaN(N))) return;
+  if(PHOTOCFG.inset) { try { await mapLoadStored(); } catch(e) {} }
+  _photoStamp = {h, kind, E: isNaN(E) ? null : E, N: isNaN(N) ? null : N};
+}
+function photoAskHeading(aim, nFiles) {
+  return new Promise(res => {
+    let done = false, tk = null;
+    const finish = v => { if(done) return; done = true; clearInterval(tk); closeModal(); res(v); };
+    const hasAim = aim && aim.h !== null;
+    openModal(`<h3>🧭 Dirección de la foto</h3>
+      <p class="muted">${nFiles > 1 ? nFiles + ' fotos: se usa la misma dirección para todas. ' : ''}Se imprime en una esquina de la foto junto con un mini mapa.</p>
+      <div class="gc-step" style="text-align:center"><div id="phNow" style="font:700 26px 'IBM Plex Mono',monospace;color:var(--navy)">—</div>
+        <div class="muted" id="phNowK">para usar la actual, apunta el teléfono hacia lo que fotografiaste</div></div>
+      <div class="gc-row" style="flex-direction:column;align-items:stretch">
+        ${hasAim ? `<button id="phAim">Usar la dirección al tocar Cámara: ${aim.h.toFixed(0)}° ${navCard(aim.h)}</button>` : ''}
+        <button id="phCur" ${hasAim ? 'class="sec"' : ''}>Usar la dirección actual</button>
+        <button id="phNone" class="sec">Sin dirección</button></div>
+      <p><label><input type="checkbox" id="phInset" ${PHOTOCFG.inset ? 'checked' : ''}> Agregar mini mapa</label><br>
+         <label><input type="checkbox" id="phAuto"> No preguntar más: usar siempre la dirección al tocar Cámara</label></p>`);
+    tk = setInterval(() => {
+      const a = document.getElementById('phNow'), b = document.getElementById('phNowK'); if(!a) return;
+      let H = null; try { H = navHeading(); } catch(e) {}
+      a.textContent = H ? `${H.h.toFixed(0)}° ${navCard(H.h)}` : '—';
+      if(!H && b) b.textContent = 'la brújula todavía no da lectura';
+    }, 200);
+    const save = async () => {
+      PHOTOCFG.inset = !!document.getElementById('phInset')?.checked;
+      if(document.getElementById('phAuto')?.checked) PHOTOCFG.mode = 'auto';
+      try { await metaPut('photocfg', PHOTOCFG); } catch(e) {}
+    };
+    document.getElementById('phAim')?.addEventListener('click', async () => { await save(); finish({h: aim.h, kind: aim.kind}); });
+    document.getElementById('phCur').addEventListener('click', async () => {
+      let H = null; try { H = navHeading(); } catch(e) {}
+      if(!H) { toast('La brújula no da lectura todavía'); return; }
+      await save(); finish({h: H.h, kind: H.kind});
+    });
+    document.getElementById('phNone').addEventListener('click', async () => { await save(); finish(null); });
+  });
+}
+function photoCfgModal() {
+  closeExp();
+  photoCfgLoad().then(() => {
+    const r = (v, t) => `<label style="display:block;margin:4px 0"><input type="radio" name="phMode" value="${v}" ${PHOTOCFG.mode === v ? 'checked' : ''}> ${t}</label>`;
+    openModal(`<h3>📷 Dirección en las fotos</h3>
+      <p class="muted">La foto lleva en una esquina un mini mapa con tu posición y una flecha roja hacia donde se tomó, más el azimut en grados. La dirección sale de la brújula (con la declinación que hayas guardado).</p>
+      ${r('ask', 'Preguntar la dirección al guardar cada foto')}
+      ${r('auto', 'Usar sin preguntar la dirección al tocar 📷 Cámara')}
+      ${r('off', 'No agregar dirección ni mini mapa')}
+      <p><label><input type="checkbox" id="phInsetCfg" ${PHOTOCFG.inset ? 'checked' : ''}> Agregar mini mapa (usa la imagen de fondo y las capas del mapa)</label></p>
+      <div class="gc-row"><button onclick="photoCfgSave()">Guardar</button><button class="sec" onclick="closeModal()">Cancelar</button></div>`);
+  });
+}
+async function photoCfgSave() {
+  const m = document.querySelector('input[name="phMode"]:checked'); if(m) PHOTOCFG.mode = m.value;
+  PHOTOCFG.inset = !!document.getElementById('phInsetCfg')?.checked;
+  try { await metaPut('photocfg', PHOTOCFG); } catch(e) {}
+  closeModal(); toast('Configuración de fotos guardada');
+}
+function _rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+// Dibuja la estampa sobre la foto ya compuesta (encima de la banda inferior, esquina derecha)
+function photoStamp(ctx, w, h) {
+  const st = _photoStamp; if(!st) return;
+  const bannerH = Math.round(h * 0.12), m = Math.round(Math.min(w, h) * 0.02);
+  const azTxt = st.h !== null ? `Az ${String(Math.round(st.h) % 360).padStart(3, '0')}° ${navCard(st.h)}${st.kind === 'norte magnético' ? ' (magn.)' : ''}` : '';
+  const hasMap = PHOTOCFG.inset && st.E !== null && (MAP.bg || MAP.layers.length || records.length);
+  if(hasMap) {
+    const s = Math.round(Math.min(w, h) * 0.3), x0 = w - s - m, y0 = h - bannerH - s - m, span = 250, k = s / span;
+    const P = (x, y) => [x0 + s / 2 + (x - st.E) * k, y0 + s / 2 - (y - st.N) * k];
+    const lw = Math.max(1.5, s / 170), fs = Math.max(11, Math.round(s / 13));
+    ctx.save();
+    _rrect(ctx, x0, y0, s, s, s * 0.05); ctx.fillStyle = '#E8ECEF'; ctx.fill(); ctx.clip();
+    if(MAP.bg) {
+      const [A, D, B, E2, C, F] = MAP.bg.wf;
+      ctx.save(); ctx.translate(x0 + s / 2, y0 + s / 2); ctx.scale(k, -k); ctx.translate(-st.E, -st.N);
+      ctx.transform(A, D, B, E2, C - A / 2 - B / 2, F - D / 2 - E2 / 2); ctx.drawImage(MAP.bg.img, 0, 0); ctx.restore();
+    }
+    for(const L of MAP.layers) {
+      if(L.hidden) continue;
+      ctx.strokeStyle = L.color; ctx.fillStyle = L.color; ctx.lineWidth = lw * 1.4;
+      for(const f of L.feats) {
+        if(f.t === 'pt') f.parts.forEach(pt => pt.forEach(([x, y]) => { const [px, py] = P(x, y); if(px < x0 - 9 || px > x0 + s + 9 || py < y0 - 9 || py > y0 + s + 9) return; ctx.beginPath(); ctx.arc(px, py, lw * 2.2, 0, 7); ctx.fill(); }));
+        else { ctx.beginPath(); f.parts.forEach(pt => pt.forEach(([x, y], i) => { const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); })); ctx.stroke(); }
+      }
+    }
+    const cur = document.getElementById('h_pid').value.trim();
+    ctx.fillStyle = '#1C3055';
+    records.forEach(r => { if(r.id === cur) return; const e = parseFloat(r.east), n = parseFloat(r.north); if(isNaN(e) || isNaN(n)) return;
+      const [px, py] = P(e, n); if(px < x0 || px > x0 + s || py < y0 || py > y0 + s) return; ctx.beginPath(); ctx.arc(px, py, lw * 2, 0, 7); ctx.fill(); });
+    const cx = x0 + s / 2, cy = y0 + s / 2;
+    if(st.h !== null) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(st.h * Math.PI / 180);
+      // solo la punta de flecha, pequeña, justo delante del punto azul (sin línea)
+      const t0 = lw * 5, t1 = s * 0.12, hw = s * 0.045;
+      ctx.beginPath(); ctx.moveTo(0, -t1); ctx.lineTo(hw, -t0); ctx.lineTo(0, -t0 - (t1 - t0) * 0.25); ctx.lineTo(-hw, -t0); ctx.closePath();
+      ctx.fillStyle = '#DC2626'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 1.2; ctx.stroke();
+      ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, lw * 3.4, 0, 7); ctx.fillStyle = '#2563EB'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 1.3; ctx.stroke();
+    // norte
+    const nx = x0 + m * 0.5, ny = y0 + m * 0.5;
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; _rrect(ctx, nx, ny, fs * 1.5, fs * 2.3, fs * 0.25); ctx.fill();
+    ctx.fillStyle = '#1C3055'; ctx.font = `700 ${fs}px 'IBM Plex Mono', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('N', nx + fs * 0.75, ny + fs * 0.15);
+    ctx.beginPath(); ctx.moveTo(nx + fs * 0.75, ny + fs * 1.25); ctx.lineTo(nx + fs * 0.45, ny + fs * 2.05); ctx.lineTo(nx + fs * 1.05, ny + fs * 2.05); ctx.closePath(); ctx.fill();
+    // escala 50 m
+    const sb = 50 * k, bx = x0 + s - sb - m * 0.9, by = y0 + s - m * 0.8;
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; _rrect(ctx, bx - m * 0.4, by - fs * 1.35, sb + m * 0.8, fs * 1.6, fs * 0.2); ctx.fill();
+    ctx.fillStyle = '#1C3055'; ctx.fillRect(bx, by - fs * 0.15, sb, Math.max(2, fs * 0.16));
+    ctx.font = `600 ${Math.round(fs * 0.78)}px 'IBM Plex Mono', monospace`; ctx.textBaseline = 'bottom'; ctx.fillText('50 m', bx + sb / 2, by - fs * 0.25);
+    ctx.restore();
+    ctx.save(); _rrect(ctx, x0, y0, s, s, s * 0.05); ctx.lineWidth = Math.max(2, s / 100); ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+    if(azTxt) {
+      ctx.save(); ctx.font = `700 ${fs}px 'IBM Plex Mono', monospace`;
+      const tw = ctx.measureText(azTxt).width, lh = fs * 1.6, lx = x0 + s - tw - fs, ly = y0 - lh - m * 0.4;
+      ctx.fillStyle = 'rgba(10,16,30,.82)'; _rrect(ctx, lx, ly, tw + fs, lh, fs * 0.3); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(azTxt, lx + fs / 2, ly + lh / 2);
+      ctx.restore();
+    }
+  } else if(st.h !== null) {   // sin mapa: insignia de brújula con el azimut encima
+    const s = Math.round(Math.min(w, h) * 0.15), x0 = w - s - m, y0 = h - bannerH - s - m, cx = x0 + s / 2, cy = y0 + s / 2, r = s / 2;
+    const fs = Math.max(11, Math.round(s / 6.5));
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = 'rgba(10,16,30,.78)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, s / 60); ctx.stroke();
+    for(let a = 0; a < 360; a += 90) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(a * Math.PI / 180); ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, -r * 0.82); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = Math.max(1.5, s / 70); ctx.stroke(); ctx.restore(); }
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(fs * 0.85)}px 'IBM Plex Mono', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('N', cx, y0 + r * 0.2);
+    ctx.translate(cx, cy); ctx.rotate(st.h * Math.PI / 180);
+    ctx.beginPath(); ctx.moveTo(0, r * 0.15); ctx.lineTo(0, -r * 0.45); ctx.strokeStyle = '#EF4444'; ctx.lineWidth = Math.max(2.5, s / 22); ctx.lineCap = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.78); ctx.lineTo(r * 0.2, -r * 0.38); ctx.lineTo(-r * 0.2, -r * 0.38); ctx.closePath(); ctx.fillStyle = '#EF4444'; ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, s / 28), 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.font = `700 ${fs}px 'IBM Plex Mono', monospace`;
+    const tw = ctx.measureText(azTxt).width, lh = fs * 1.6, lx = x0 + s - tw - fs, ly = y0 - lh - m * 0.4;
+    ctx.fillStyle = 'rgba(10,16,30,.82)'; _rrect(ctx, lx, ly, tw + fs, lh, fs * 0.3); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(azTxt, lx + fs / 2, ly + lh / 2); ctx.restore();
+  }
 }
 
 // ══════════════════════════════════════════════════════════════
