@@ -1058,11 +1058,12 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
         <button onclick="mapNewGps()">＋ Punto nuevo con GPS</button>
         <button onclick="mapLayers()">🗂 Capas</button>
         <label><input type="checkbox" id="mapLbl" checked onchange="mapDraw()"> Etiquetas</label>
+        <label><input type="checkbox" id="mapStr" checked onchange="mapDraw()"> Estructuras</label>
         <span id="mapCoord" class="map-coord"></span>
       </div>
       <div class="map-wrap" id="mapWrap">
         <canvas id="mapCanvas"></canvas>
-        <div class="map-legend"><i style="background:#1C3055"></i>punto <i style="background:#0E7490"></i>con canal <i style="background:#C2410C"></i>con muestras <i style="background:#2563EB"></i>tú</div>
+        <div class="map-legend"><i style="background:#1C3055"></i>punto <i style="background:#0E7490"></i>con canal <i style="background:#C2410C"></i>con muestras <i style="background:#2563EB"></i>tú<span id="mapStrLeg" style="display:none"><br>┴ <b style="color:#DC2626">veta</b> <b style="color:#111827">falla</b> <b style="color:#15803D">estrato</b> <b style="color:#7C3AED">foliación</b> <b style="color:#0369A1">fractura</b> <b style="color:#92400E">dique</b></span></div>
         <div class="map-card" id="mapCard"></div>
         <div class="nav-panel" id="navPanel"></div>
       </div>
@@ -1083,7 +1084,7 @@ body{font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--txt);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v10.5-C';
+const APP_VERSION = 'v10.6-C';
 // QC: ver QC_RULES (procedimiento PR-EXP-ANZA-001, sets de 40 muestras)
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // ══════════════════════════════════════════════════════════════
@@ -4587,6 +4588,7 @@ function mapDraw() {
     ctx.beginPath(); ch.line.forEach(([x, y], i) => { const [px, py] = w2s(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
     const [px, py] = w2s(ch.line[0][0], ch.line[0][1]); ctx.fillStyle = '#0E7490'; ctx.fillRect(px - 3, py - 3, 6, 6);
   }
+  try { mapDrawStructures(ctx, pts, W, H, lbl && s > 0.02); } catch(e) { console.warn('estructuras', e); }
   MAP.hits = [];
   const showLbl = lbl && (pts.length < 150 || s > 0.2);
   for(const p of pts) {
@@ -4681,6 +4683,7 @@ function mapTap(x, y) {
     card.innerHTML = `<b style="font-family:'IBM Plex Mono',monospace;color:var(--teal)">${esc(best.id)}</b> · ${esc(r.fecha || '')} · ${esc(r.dataset || '')} · ${esc(r.geologo || '')}
       <br><span class="muted">E ${best.e.toFixed(1)} · N ${best.n.toFixed(1)} · Z ${esc(r.elev || '–')}${r.loc_acc ? ' · ±' + esc(r.loc_acc) + ' m' : ''}${dist(best.e, best.n)}</span>
       <br>${best.nCh} canal(es) · ${best.nS} muestra(s) · ${(r.lithoRows || [])[0]?.litho ? 'Litho ' + esc(r.lithoRows[0].litho) : ''}
+      ${strList(r).length ? '<br><span style="font-family:\'IBM Plex Mono\',monospace">📐 ' + strList(r).map(s => `<b style="color:${STR_FAM[strFam(s.str)].color}">${esc(strFmt(s))}</b>`).join(' · ') + '</span>' : ''}
       <div class="gc-row" style="margin-top:8px"><button class="btn-gps" data-id="${esc(best.id)}" onclick="mapOpen(this.dataset.id)">Abrir punto</button>${goBtn(best.e, best.n, best.id)}${closeBtn}</div>`;
   } else if(lb) {
     card.innerHTML = `<b>${esc(lb.label || '(sin nombre)')}</b> <span class="muted">· capa ${esc(lb.layer)}${lb.visited ? ' · visitado' : ''}</span>
@@ -4828,7 +4831,8 @@ async function exportGeoJSON() {
     const li = r.lithoRows || [], al = r.altRows || [], mi = r.minRows || [];
     F.push({type: 'Feature', geometry: {type: 'Point', coordinates: ll(e, n)}, properties: {tipo: 'punto', Point_ID: r.id, Fecha: r.fecha, Dataset: r.dataset, Geologo: r.geologo, Area: r.area,
       Easting: e, Northing: n, Elevation: r.elev, Loc_accuracy_m: r.loc_acc || '', Litho_1: li[0]?.litho || '', Alt_1: al[0]?.alt || '', Min_1: mi[0]?.min || '',
-      Canales: (r.collarRows || []).length, Muestras: (r.chSamples || []).length + (r.ptSamples || []).length, Comments: r.comments || ''}});
+      Canales: (r.collarRows || []).length, Muestras: (r.chSamples || []).length + (r.ptSamples || []).length, Comments: r.comments || '',
+      ...Object.fromEntries((r.strRows || []).slice(0, 3).flatMap((s, k) => [[`Str_${k + 1}`, s.str || ''], [`Str_${k + 1}_DipDir`, s.dipdir || ''], [`Str_${k + 1}_Dip`, s.dip || '']]))}});
     for(const c of (r.collarRows || [])) {
       const pick = (a, b) => { const x = parseFloat(a); return isNaN(x) ? parseFloat(b) : x; };
       const cE = pick(c.east, r.east), cN = pick(c.north, r.north), cZ = pick(c.elev, r.elev) || 0;
@@ -5210,6 +5214,93 @@ function photoStamp(ctx, w, h) {
     ctx.fillStyle = 'rgba(10,16,30,.82)'; _rrect(ctx, lx, ly, tw + fs, lh, fs * 0.3); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(azTxt, lx + fs / 2, ly + lh / 2); ctx.restore();
   }
+}
+
+
+// ══════════════════════════════════════════════════════════════
+//  v10.6-C · SÍMBOLOS ESTRUCTURALES EN EL MAPA
+//  Rumbo perpendicular a la dirección de buzamiento, tick hacia donde buza
+//  y el buzamiento escrito en la punta. Color y forma según el tipo.
+// ══════════════════════════════════════════════════════════════
+const STR_FAM = {
+  veta:     {codes: ['VN', 'VN_BX', 'VN-FT', 'VT', 'SW'], color: '#DC2626', name: 'veta', w: 3},
+  falla:    {codes: ['FT', 'FZN', 'FST', 'SZ', 'BX'],     color: '#111827', name: 'falla', w: 3},
+  estrato:  {codes: ['BD', 'BDD', 'BDU'],                 color: '#15803D', name: 'estrato', w: 2.2},
+  foliac:   {codes: ['FOL', 'BAN', 'CO', 'CRN', 'AXP', 'FLD'], color: '#7C3AED', name: 'foliación', w: 2.2},
+  fract:    {codes: ['FR', 'FRS', 'JN', 'JST'],            color: '#0369A1', name: 'fractura', w: 1.8},
+  dique:    {codes: ['DK'],                                color: '#92400E', name: 'dique', w: 2.6},
+  otro:     {codes: [],                                    color: '#475569', name: 'otra', w: 2}
+};
+function strFam(code) {
+  for(const k in STR_FAM) if(STR_FAM[k].codes.includes(code)) return k;
+  return 'otro';
+}
+function strList(r) {
+  return (r.strRows || []).map(s => ({str: s.str || '', dd: parseFloat(s.dipdir), dip: parseFloat(s.dip),
+    laz: parseFloat(s.mlaz), lpl: parseFloat(s.mlpl)}))
+    .filter(s => s.str && (!isNaN(s.dd) || (s.str === 'LN' && !isNaN(s.laz))));
+}
+function strFmt(s) {
+  if(s.str === 'LN' && isNaN(s.dd)) return `LN → ${String(Math.round(s.laz)).padStart(3, '0')}${isNaN(s.lpl) ? '' : '/' + Math.round(s.lpl)}`;
+  return `${s.str} ${String(Math.round(s.dd)).padStart(3, '0')}/${isNaN(s.dip) ? '–' : Math.round(s.dip)}`;
+}
+// dibuja un símbolo en (px,py) de pantalla. L = media longitud del rumbo
+function strSymbol(ctx, px, py, s, L, lbl) {
+  const fk = strFam(s.str), F = STR_FAM[fk], rad = a => a * Math.PI / 180;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const halo = (fn, w) => { ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = w + 2.5; fn(); ctx.stroke(); ctx.strokeStyle = F.color; ctx.lineWidth = w; fn(); ctx.stroke(); };
+  // lineación pura: flecha hacia la dirección de inmersión
+  if(s.str === 'LN' && isNaN(s.dd)) {
+    ctx.translate(px, py); ctx.rotate(rad(s.laz));
+    halo(() => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -L * 1.2); }, F.w);
+    ctx.beginPath(); ctx.moveTo(0, -L * 1.2 - 5); ctx.lineTo(4, -L * 1.2 + 3); ctx.lineTo(-4, -L * 1.2 + 3); ctx.closePath();
+    ctx.fillStyle = F.color; ctx.fill(); ctx.restore();
+    if(lbl && !isNaN(s.lpl)) { const a = rad(s.laz), d = L * 1.2 + 12; halo2(ctx, String(Math.round(s.lpl)), px + Math.sin(a) * d, py - Math.cos(a) * d, F.color); }
+    return;
+  }
+  const dip = isNaN(s.dip) ? null : s.dip;
+  ctx.translate(px, py);
+  if(dip !== null && dip <= 2) {           // horizontal: círculo con cruz
+    halo(() => { ctx.beginPath(); ctx.arc(0, 0, L * 0.6, 0, 7); ctx.moveTo(-L * 0.95, 0); ctx.lineTo(-L * 0.6, 0); ctx.moveTo(L * 0.6, 0); ctx.lineTo(L * 0.95, 0); ctx.moveTo(0, -L * 0.6); ctx.lineTo(0, -L * 0.95); ctx.moveTo(0, L * 0.6); ctx.lineTo(0, L * 0.95); }, 1.8);
+    ctx.restore(); return;
+  }
+  ctx.rotate(rad(s.dd));                   // "arriba" = dirección de buzamiento
+  const vert = dip !== null && dip >= 88, t = L * 0.85, b0 = 7;   // b0: borde del punto
+  // línea de rumbo (fallas y zonas: una sola línea gruesa; veta: línea roja gruesa)
+  halo(() => { ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); }, F.w);
+  if(fk === 'foliac') {                    // triángulo relleno hacia el buzamiento
+    const tri = () => { ctx.beginPath(); ctx.moveTo(-5, -b0 + 1); ctx.lineTo(5, -b0 + 1); ctx.lineTo(0, -t); ctx.closePath(); };
+    tri(); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fillStyle = F.color; tri(); ctx.fill();
+    if(vert) { ctx.beginPath(); ctx.moveTo(-5, b0 - 1); ctx.lineTo(5, b0 - 1); ctx.lineTo(0, t); ctx.closePath(); ctx.fill(); }
+  } else if(fk === 'falla' && (s.str === 'FST')) {   // cabalgamiento: dientes al bloque colgante
+    ctx.fillStyle = F.color;
+    [-L * 0.55, L * 0.55].forEach(x => { ctx.beginPath(); ctx.moveTo(x - 4, 0); ctx.lineTo(x + 4, 0); ctx.lineTo(x, -7); ctx.closePath(); ctx.fill(); });
+    halo(() => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -t); }, F.w * 0.7);
+  } else {                                  // tick hacia el buzamiento (dos lados si es vertical)
+    halo(() => { ctx.beginPath(); ctx.moveTo(0, vert ? t : 0); ctx.lineTo(0, -t); }, Math.max(1.6, F.w * 0.75));
+    if(fk === 'falla') {                    // falla: punta de flecha pequeña en el tick
+      ctx.beginPath(); ctx.moveTo(0, -t - 4); ctx.lineTo(3.5, -t + 2); ctx.lineTo(-3.5, -t + 2); ctx.closePath(); ctx.fillStyle = F.color; ctx.fill();
+    }
+  }
+  ctx.restore();
+  if(lbl && dip !== null && !vert) { const a = rad(s.dd), d = t + 10; halo2(ctx, String(Math.round(dip)), px + Math.sin(a) * d, py - Math.cos(a) * d, F.color); }
+}
+function halo2(ctx, txt, x, y, color) {
+  ctx.save(); ctx.font = "bold 10px 'IBM Plex Mono',monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.strokeText(txt, x, y); ctx.fillStyle = color; ctx.fillText(txt, x, y); ctx.restore();
+}
+function mapDrawStructures(ctx, pts, W, H, lbl) {
+  const on = document.getElementById('mapStr'), lg = document.getElementById('mapStrLeg');
+  if(on && !on.checked) { if(lg) lg.style.display = 'none'; return 0; }
+  let n = 0;
+  for(const p of pts) {
+    const L = strList(p.rec); if(!L.length) continue;
+    const [px, py] = w2s(p.e, p.n);
+    if(px < -40 || py < -40 || px > W + 40 || py > H + 40) continue;
+    L.forEach(s => { strSymbol(ctx, px, py, s, 20, lbl); n++; });
+  }
+  if(lg) lg.style.display = n ? '' : 'none';
+  return n;
 }
 
 // ══════════════════════════════════════════════════════════════
